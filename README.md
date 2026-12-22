@@ -11,13 +11,16 @@
 ## Features
 
 - **Three macros:** left click, right click and a keyboard key. Each has its own speed, options and shortcut, and they can run together.
+- **Recorder:** records your keys, clicks and mouse, and plays them back at 0.5× to 5× speed.
+- **Click target:** drag a marker to any spot on the screen and every click lands there.
 - **Any speed:** hours, minutes, seconds and milliseconds, down to 1 ms.
-- **Double click**, **random offset**, **repeat limit** and **fixed position**.
-- **Custom shortcuts** that work while the window is in the background.
+- **Double click**, **random offset** and **repeat limit**.
+- **Single-key shortcuts** that work in the background. On a Mac you don't need to hold <kbd>fn</kbd>.
+- **Updates:** downloads new versions by itself or when you ask, and finds old copies to delete.
 - **10 languages:** English, Turkish, German, French, Spanish, Italian, Portuguese, Russian, Japanese and Chinese. Switch with the globe button.
 - **Works with every keyboard layout.**
 - Light and dark. Native Liquid Glass on macOS 26 and later, Acrylic on Windows 11.
-- Sends nothing to the internet. Settings stay on your computer.
+- No accounts, ads or tracking. Settings and recordings stay on your computer. The app connects only to GitHub, to look for updates.
 
 ## Install
 
@@ -37,7 +40,7 @@ The app is not notarized by Apple, so macOS blocks the first launch:
 2. Go to **System Settings > Privacy & Security** and choose **Open Anyway**.
 3. Allow AnyKey under **Privacy & Security > Accessibility**. macOS requires this for any app that clicks for you.
 
-If clicking stops working after an update, remove AnyKey from the Accessibility list and add it again.
+After an update macOS asks for Accessibility access again, because the app is not signed with an Apple certificate.
 
 ### First launch on Windows
 
@@ -54,14 +57,26 @@ If SmartScreen appears, choose **More info > Run anyway**.
 | Left click | <kbd>F6</kbd> |
 | Right click | <kbd>F7</kbd> |
 | Key | <kbd>F8</kbd> |
+| Play the recording | <kbd>F9</kbd> |
+| Record | <kbd>F10</kbd> |
 
-On a MacBook keyboard, hold <kbd>fn</kbd> too (<kbd>fn</kbd> + <kbd>F6</kbd>), or change the shortcut.
+While AnyKey is open on a Mac, these keys control the macros and not media or Do Not Disturb. Click a shortcut in the app to change it. Any single key works, but you can't type that key while AnyKey is open.
+
+### Record your own macro
+
+1. Open **Record** and press <kbd>F10</kbd>.
+2. Do what you want to repeat, such as holding <kbd>W</kbd> and clicking. Press <kbd>F10</kbd> again.
+3. Press <kbd>F9</kbd> to play it in a loop, and again to stop. A new recording replaces the last one.
+
+Turn **Mouse movement** off to click wherever the mouse is. The mouse wheel is not recorded, and games that lock the mouse to turn the camera may ignore recorded movement.
+
+### Options
 
 | Option | What it does |
 | --- | --- |
 | Random offset | Changes each interval by up to ± the milliseconds you enter. |
 | Repeat limit | Stops after the number you enter. |
-| Fixed position | Always clicks the same point. Click the coordinates, then move the mouse to the target within 3 seconds. |
+| Click target | Shows a marker on the screen. Drag it to where the macro should click. You can also click the coordinates and move the mouse there within 3 seconds. |
 
 ## Tips
 

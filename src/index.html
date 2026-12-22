@@ -25,6 +25,7 @@
       <button role="tab" data-kind="left"><span data-t="left"></span></button>
       <button role="tab" data-kind="right"><span data-t="right"></span></button>
       <button role="tab" data-kind="key"><span data-t="key"></span></button>
+      <button role="tab" data-kind="record"><span data-t="record"></span></button>
     </div>
 
     <section class="speed">
@@ -38,6 +39,12 @@
       </div>
     </section>
 
+    <section class="recorder">
+      <p class="rate"><output id="recTime"></output></p>
+      <p id="recInfo"></p>
+      <button id="recButton" class="big" type="button"><i></i><span></span></button>
+    </section>
+
     <section class="list">
       <div class="row only-key">
         <span data-t="pressKey"></span>
@@ -47,7 +54,15 @@
         <span data-t="double"></span>
         <input id="double" type="checkbox" role="switch">
       </label>
-      <div class="row">
+      <div class="row only-record">
+        <span data-t="playSpeed"></span>
+        <div id="speeds" class="choices" role="radiogroup"></div>
+      </div>
+      <label class="row only-record">
+        <span data-t="moves"></span>
+        <input id="moves" type="checkbox" role="switch">
+      </label>
+      <div class="row not-record">
         <label for="jitterOn" data-t="jitter"></label>
         <span class="extra">±<input id="jitter" inputmode="numeric" maxlength="5"><small data-t="ms"></small></span>
         <input id="jitterOn" type="checkbox" role="switch">
@@ -63,8 +78,12 @@
         <input id="fixedOn" type="checkbox" role="switch">
       </div>
       <div class="row">
-        <span data-t="hotkey"></span>
+        <span id="hotkeyLabel"></span>
         <button id="hotkey" class="cap" type="button"></button>
+      </div>
+      <div class="row only-record">
+        <span data-t="recHotkey"></span>
+        <button id="recordHotkey" class="cap" type="button"></button>
       </div>
     </section>
 
@@ -73,10 +92,32 @@
         <span data-t="onTop"></span>
         <input id="onTop" type="checkbox" role="switch">
       </label>
+      <div class="row">
+        <span data-t="updates"></span>
+        <button id="updates" class="cap" type="button" aria-haspopup="dialog"></button>
+      </div>
     </section>
 
     <p id="note" role="status"></p>
   </main>
+
+  <dialog id="sheet" aria-labelledby="sheetTitle">
+    <h2 id="sheetTitle" data-t="updates"></h2>
+    <p id="updateText" role="status"></p>
+    <button id="updateButton" class="big primary" type="button"></button>
+    <div class="list">
+      <label class="row">
+        <span data-t="autoUpdate"></span>
+        <input id="autoUpdate" type="checkbox" role="switch">
+      </label>
+      <div class="row">
+        <span data-t="oldCopies"></span>
+        <button id="findOld" class="cap" type="button" data-t="find"></button>
+      </div>
+      <div id="oldList"></div>
+    </div>
+    <button id="sheetClose" class="big" type="button" data-t="close"></button>
+  </dialog>
 
   <footer>
     <button id="stop" class="big" type="button"></button>

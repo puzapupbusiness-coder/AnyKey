@@ -29,6 +29,8 @@ const KEYS: &[(&str, u16, u16)] = &[
     ("ArrowUp", 126, 0xE048), ("ArrowLeft", 123, 0xE04B), ("ArrowRight", 124, 0xE04D), ("ArrowDown", 125, 0xE050),
     ("Home", 115, 0xE047), ("End", 119, 0xE04F), ("PageUp", 116, 0xE049), ("PageDown", 121, 0xE051),
     ("Delete", 117, 0xE053),
+    ("ShiftLeft", 56, 0x2A), ("ShiftRight", 60, 0x36), ("ControlLeft", 59, 0x1D), ("ControlRight", 62, 0xE01D),
+    ("AltLeft", 58, 0x38), ("AltRight", 61, 0xE038), ("MetaLeft", 55, 0xE05B), ("MetaRight", 54, 0xE05C),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,6 +44,16 @@ pub fn lookup(code: &str) -> Option<KeyCode> {
     KEYS.iter()
         .find(|k| k.0 == code)
         .map(|&(_, mac, scan)| KeyCode { mac, scan })
+}
+
+/// The code of a key the user pressed.
+pub fn find(matches: impl Fn(KeyCode) -> bool) -> Option<&'static str> {
+    KEYS.iter().find(|&&(_, mac, scan)| matches(KeyCode { mac, scan })).map(|k| k.0)
+}
+
+/// Shift, Ctrl, Alt and Cmd / Win.
+pub fn is_modifier(code: &str) -> bool {
+    ["Shift", "Control", "Alt", "Meta"].iter().any(|m| code.starts_with(m))
 }
 
 #[cfg(test)]

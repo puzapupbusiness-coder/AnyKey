@@ -1,0 +1,9 @@
+:root { --color: #007aff; }
+:root[data-dot="dot-right"] { --color: #ff9500; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; cursor: grab; -webkit-user-select: none; user-select: none; }
+body:active { cursor: grabbing; }
+svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .45)); }
+/* Barely visible, so the inside of the ring can be grabbed too. */
+.ring { fill: rgba(255, 255, 255, .16); stroke: var(--color); stroke-width: 3; }
+.cross { stroke: var(--color); stroke-width: 3; stroke-linecap: round; }
+.point { fill: var(--color); stroke: #fff; stroke-width: 1; }

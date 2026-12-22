@@ -11,7 +11,8 @@ AnyKey is licensed under [MIT](LICENSE): you can use, change and share it for fr
 
 ## Privacy
 
-- AnyKey sends nothing to the internet and has no accounts, ads or tracking.
-- It does not record your typing. It listens only for the shortcuts you choose, and reads a key when you pick one in the window.
-- Settings are stored in a `settings.json` file on your computer.
-- The Accessibility permission on macOS is used only to send clicks and key presses.
+- AnyKey has no accounts, ads or tracking. It connects only to GitHub, to look for and download updates. GitHub sees your IP address, as with any website.
+- The recorder stores the keys you press while recording in a file on your computer. Don't type passwords while recording.
+- Outside of a recording, AnyKey stores nothing you type. It only checks whether a key is one of your shortcuts.
+- Settings and the last recording are stored in `settings.json` and `recording.json` on your computer.
+- The Accessibility permission on macOS is used only for your shortcuts, recordings and macros.

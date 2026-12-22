@@ -1,19 +1,23 @@
 "use strict";
 const { invoke } = window.__TAURI__.core;
+const tauriEvent = window.__TAURI__.event;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const $ = (id) => document.getElementById(id);
 
 const isMac = navigator.userAgent.includes("Mac");
 document.documentElement.dataset.os = isMac ? "mac" : "other";
 
-const KINDS = ["left", "right", "key"];
+const KINDS = ["left", "right", "key", "record"];
+const SPEEDS = [0.5, 1, 2, 5];
 const KEYS_OK = /^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Arrow(Up|Down|Left|Right)|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Backquote|Backslash|IntlBackslash|Comma|Period|Slash|Escape|Backspace|Tab|Enter|Space|Home|End|PageUp|PageDown|Delete)$/;
 const NAMES = { Space: "Space", Escape: "Esc", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Backspace: "⌫" };
 
-let settings, kind = "left", statuses = [], permitted = true, notice = null, listening = null, picking = 0;
+let settings, kind = "left", statuses = [], recorder = {}, permitted = true, notice = null, listening = null, picking = 0;
 const t = () => LANGUAGES[settings.lang];
 const fill = (text, value) => text.replace("{0}", value);
 const cfg = () => settings[kind];
+// All shortcuts; the recording has one to record and one to play.
+const shortcuts = () => [...KINDS.map((k) => [k, settings[k].hotkey]), ["recordHotkey", settings.recordHotkey]];
 
 let saveTimer;
 function save() {
@@ -73,16 +77,25 @@ function render() {
   document.querySelectorAll("#langMenu button").forEach((b) => b.setAttribute("aria-checked", b.lang === settings.lang));
   document.querySelector(".thumb").style.transform = `translateX(${KINDS.indexOf(kind) * 100}%)`;
   for (const f of ["hours", "minutes", "seconds", "millis", "jitter", "limit"]) if (document.activeElement !== $(f)) $(f).value = c[f];
-  for (const f of ["double", "jitterOn", "limitOn", "fixedOn"]) $(f).checked = c[f];
+  for (const f of ["double", "jitterOn", "limitOn", "fixedOn", "moves"]) $(f).checked = c[f];
   for (const f of ["jitter", "limit", "fixed"]) $(f + "On").parentElement.querySelector(".extra").classList.toggle("off", !c[f + "On"]);
   $("onTop").checked = settings.onTop;
+  $("autoUpdate").checked = settings.autoUpdate;
+  renderUpdate();
   $("pick").textContent = picking ? `${picking}…` : `${c.x}, ${c.y}`;
   $("pick").title = tx.pick;
   $("keyCap").textContent = listening === "key" ? tx.listen : c.keyLabel;
   $("keyCap").classList.toggle("listening", listening === "key");
   $("hotkey").textContent = listening === "hotkey" ? tx.listen : hotkeyLabel(c.hotkey);
   $("hotkey").classList.toggle("listening", listening === "hotkey");
-  $("start").textContent = tx.start;
+  $("hotkeyLabel").textContent = kind === "record" ? tx.playHotkey : tx.hotkey;
+  $("recordHotkey").textContent = listening === "recordHotkey" ? tx.listen : hotkeyLabel(settings.recordHotkey);
+  $("recordHotkey").classList.toggle("listening", listening === "recordHotkey");
+  document.querySelectorAll("#speeds button").forEach((b) => {
+    b.setAttribute("aria-checked", Number(b.dataset.speed) === c.speed);
+    b.textContent = `${Number(b.dataset.speed).toLocaleString(settings.lang)}×`;
+  });
+  $("start").textContent = kind === "record" ? tx.play : tx.start;
   $("stop").textContent = tx.stop;
   renderRate();
   renderStatus();
@@ -94,14 +107,21 @@ function renderStatus() {
     b.setAttribute("aria-selected", b.dataset.kind === kind);
     b.classList.toggle("running", !!statuses[i]?.running);
   });
-  $("start").disabled = s.running;
+  const { recording = false, presses = 0, length = 0 } = recorder;
+  $("start").disabled = s.running || recording || (kind === "record" && !presses);
   $("stop").disabled = !s.running;
 
   const note = $("note"), tx = t();
+  document.body.classList.toggle("recording", recording);
+  $("recButton").lastChild.textContent = recording ? tx.recStop : presses ? tx.recAgain : tx.recStart;
+  const tenths = Math.floor(length / 100), minutes = Math.floor(tenths / 600);
+  $("recTime").textContent = `${minutes}:${String(Math.floor(tenths / 10) % 60).padStart(2, "0")}.${tenths % 10}`;
+  $("recInfo").textContent = presses || recording ? fill(tx.recCount, presses.toLocaleString(settings.lang)) : tx.recEmpty;
   let text = "", warn = false;
   if (picking) text = fill(tx.picking, picking);
   else if (!permitted) [text, warn] = [tx.permission, true];
   else if (notice) [text, warn] = [notice, true];
+  else if (kind !== "key" && cfg().fixedOn && !s.running && !s.count) text = tx.dragDot;
   else if (s.count) text = fill(tx.done, s.count.toLocaleString(settings.lang));
   if (note.dataset.text === text) return;
   note.dataset.text = text;
@@ -124,11 +144,12 @@ function warn(text) {
 
 async function enableHotkeys() {
   const failed = await invoke("set_hotkeys", { enabled: true });
-  if (failed.length) warn(fill(t().taken, hotkeyLabel(settings[failed[0]].hotkey)));
+  if (failed.length) warn(fill(t().taken, hotkeyLabel(failed[0])));
 }
 
 async function listen(what) {
   if (listening) return stopListening();
+  if (recorder.recording) return;
   await invoke("set_hotkeys", { enabled: false });
   listening = what;
   notice = null;
@@ -149,6 +170,26 @@ function keyLabel(e) {
   return e.code === "KeyI" && e.key === "i" ? "I" : e.key.toLocaleUpperCase("tr");
 }
 
+function pickKey(code, label, mods) {
+  const clash = (hotkey) => warn(fill(t().clash, hotkeyLabel(hotkey)));
+  notice = null;
+  if (!KEYS_OK.test(code)) return warn(t().unsupported);
+  if (listening === "key") {
+    // If the macro pressed a shortcut key, it would trigger itself.
+    if (shortcuts().some(([, hotkey]) => hotkey === code)) return clash(code);
+    Object.assign(cfg(), { keyCode: code, keyLabel: label });
+  } else {
+    const own = listening === "hotkey" ? kind : listening;
+    const hotkey = [...mods, code].join("+");
+    if (shortcuts().some(([k, other]) => k !== own && other === hotkey) || hotkey === settings.key.keyCode) return clash(hotkey);
+    if (own === "recordHotkey") settings.recordHotkey = hotkey;
+    else cfg().hotkey = hotkey;
+    // A letter works as a shortcut, but cannot be typed meanwhile.
+    if (!mods.length && !/^F\d/.test(code)) notice = fill(t().blocked, label);
+  }
+  stopListening();
+}
+
 window.addEventListener("keydown", (e) => {
   if (!listening) {
     if (e.key === "Enter" && e.target.matches("input")) e.target.blur();
@@ -157,22 +198,120 @@ window.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopPropagation();
   if (/^(Shift|Control|Alt|Meta|OS|Fn|CapsLock)/.test(e.code) || e.repeat) return;
-  if (!KEYS_OK.test(e.code)) return warn(t().unsupported);
-
-  if (listening === "key") {
-    // If the macro pressed a shortcut key, it would trigger itself.
-    if (KINDS.some((k) => settings[k].hotkey === e.code)) return warn(fill(t().clash, hotkeyLabel(e.code)));
-    Object.assign(cfg(), { keyCode: e.code, keyLabel: keyLabel(e) });
-  } else {
-    const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
-    if (!/^F\d/.test(e.code) && !mods.some((m) => m !== "Shift")) return warn(t().needMod);
-    const hotkey = [...mods, e.code].join("+");
-    if (KINDS.some((k) => k !== kind && settings[k].hotkey === hotkey) || hotkey === settings.key.keyCode) return warn(fill(t().clash, hotkeyLabel(hotkey)));
-    cfg().hotkey = hotkey;
-  }
-  notice = null;
-  stopListening();
+  pickKey(e.code, keyLabel(e), [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean));
 }, true);
+
+// Mac top-row keys pressed without fn, such as play/pause for F8.
+tauriEvent.listen("top-row", ({ payload }) => {
+  if (listening && document.hasFocus()) pickKey(payload, payload, []);
+});
+
+// ---- Target ----------------------------------------------------------------
+
+tauriEvent.listen("dot-moved", ({ payload: [which, x, y] }) => {
+  Object.assign(settings[which], { x, y });
+  if (which === kind) $("pick").textContent = `${x}, ${y}`;
+  saveSoon();
+});
+
+async function placeDot(which, at) {
+  const [x, y] = await invoke("place_dot", { kind: which, at });
+  Object.assign(settings[which], { x, y });
+}
+
+// ---- Updates ---------------------------------------------------------------
+
+let update = { stage: "idle", current: "" };
+
+function renderUpdate() {
+  const tx = t(), { stage, version, current } = update, isNew = stage === "available" || stage === "ready";
+  $("updates").textContent = isNew ? fill(tx.newVersion, version) : current;
+  $("updates").classList.toggle("new", isNew);
+  $("updateText").textContent = {
+    checking: tx.checking, latest: fill(tx.latest, current), available: fill(tx.available, version),
+    downloading: fill(tx.downloading, version), ready: fill(tx.ready, version), failed: tx.updateFailed,
+  }[stage] || fill(tx.version, current);
+  $("updateButton").textContent = { available: tx.download, downloading: tx.download, ready: tx.restart }[stage] || tx.checkNow;
+  $("updateButton").disabled = stage === "checking" || stage === "downloading";
+}
+
+async function refreshUpdate() {
+  const now = await invoke("update_info");
+  if (JSON.stringify(now) === JSON.stringify(update)) return;
+  update = now;
+  renderUpdate();
+}
+
+function showOldCopies(copies) {
+  const list = $("oldList"), tx = t();
+  list.replaceChildren();
+  if (!copies.length) {
+    const p = document.createElement("p");
+    p.textContent = tx.noOld;
+    list.append(p);
+  }
+  for (const copy of copies) {
+    const row = document.createElement("div"), text = document.createElement("p"), where = document.createElement("small"), b = document.createElement("button");
+    text.textContent = copy.name;
+    where.textContent = [copy.version, copy.folder].filter(Boolean).join(" · ");
+    text.append(where);
+    text.title = copy.path;
+    b.type = "button";
+    b.className = "cap";
+    b.textContent = tx.remove;
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await invoke("delete_old_copy", { path: copy.path });
+        row.remove();
+        if (!list.children.length) showOldCopies([]);
+      } catch {
+        b.disabled = false;
+        where.textContent = tx.removeFailed;
+      }
+    });
+    row.append(text, b);
+    list.append(row);
+  }
+}
+
+function bindUpdates() {
+  $("updates").addEventListener("click", () => {
+    $("oldList").replaceChildren();
+    $("sheet").showModal();
+  });
+  $("sheetClose").addEventListener("click", () => $("sheet").close());
+  $("sheet").addEventListener("click", (e) => { if (e.target === $("sheet")) $("sheet").close(); });
+  $("autoUpdate").addEventListener("change", (e) => {
+    settings.autoUpdate = e.target.checked;
+    save();
+    if (settings.autoUpdate) invoke("update_check", { download: true });
+  });
+  $("updateButton").addEventListener("click", async () => {
+    if (update.stage !== "ready") {
+      await invoke("update_check", { download: update.stage === "available" || settings.autoUpdate });
+      return refreshUpdate();
+    }
+    $("updateButton").disabled = true;
+    try {
+      await save();
+      await invoke("update_install");
+    } catch (error) {
+      $("updateText").textContent = `${t().updateFailed} (${error})`;
+      $("updateButton").disabled = false;
+    }
+  });
+  $("findOld").addEventListener("click", async () => {
+    $("findOld").disabled = true;
+    showOldCopies(await invoke("find_old_copies"));
+    $("findOld").disabled = false;
+  });
+  // Once at the start and then every six hours.
+  const check = () => invoke("update_check", { download: settings.autoUpdate });
+  check();
+  setInterval(check, 6 * 3600 * 1000);
+  setInterval(refreshUpdate, 1000);
+}
 
 // ---- Language menu ---------------------------------------------------------
 
@@ -247,25 +386,47 @@ function bind() {
   });
   $("slider").addEventListener("change", (e) => e.target.blur());
 
-  for (const f of ["double", "jitterOn", "limitOn", "fixedOn"]) {
+  for (const f of ["double", "jitterOn", "limitOn", "moves"]) {
     $(f).addEventListener("change", (e) => { cfg()[f] = e.target.checked; save(); render(); });
   }
-  $("fixedOn").addEventListener("change", () => {
-    if (cfg().fixedOn && !cfg().x && !cfg().y) $("pick").click(); // no position picked yet
+  $("fixedOn").addEventListener("change", async (e) => {
+    const c = cfg();
+    c.fixedOn = e.target.checked;
+    if (c.fixedOn && !c.x && !c.y) await placeDot(kind, null); // never placed yet
+    save();
+    render();
+  });
+  for (const speed of SPEEDS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.speed = speed;
+    b.setAttribute("role", "radio");
+    b.addEventListener("click", () => { cfg().speed = speed; save(); render(); });
+    $("speeds").append(b);
+  }
+  $("recButton").addEventListener("click", async () => {
+    document.activeElement?.blur();
+    if (listening) await stopListening();
+    notice = null;
+    const on = !recorder.recording;
+    if (on) await save();
+    await invoke("record", { on });
+    await refresh();
   });
   $("onTop").addEventListener("change", (e) => { settings.onTop = e.target.checked; save(); });
   bindLanguageMenu();
   $("keyCap").addEventListener("click", () => listen("key"));
   $("hotkey").addEventListener("click", () => listen("hotkey"));
+  $("recordHotkey").addEventListener("click", () => listen("recordHotkey"));
 
   $("pick").addEventListener("click", async () => {
     if (picking) return;
-    const target = cfg();
+    const which = kind;
     for (picking = 3; picking > 0; picking--) {
       render();
       await new Promise((r) => setTimeout(r, 1000));
     }
-    [target.x, target.y] = await invoke("cursor");
+    await placeDot(which, await invoke("cursor"));
     save();
     render();
   });
@@ -281,16 +442,22 @@ function bind() {
   window.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
+async function refresh() {
+  const s = await invoke("status");
+  statuses = s.macros;
+  recorder = s;
+  renderStatus();
+}
+
 (async () => {
   settings = await invoke("get_settings");
   if (!LANGUAGES[settings.lang]) settings.lang = "en";
   bind();
+  await refreshUpdate();
   render();
+  bindUpdates();
   await enableHotkeys();
   permitted = await invoke("has_permission", { ask: true });
-  setInterval(async () => {
-    statuses = await invoke("status");
-    renderStatus();
-  }, 120);
+  setInterval(refresh, 120);
   setInterval(async () => { permitted = await invoke("has_permission", { ask: false }); }, 1500);
 })();
