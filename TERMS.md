@@ -15,4 +15,4 @@ AnyKey is licensed under [MIT](LICENSE): you can use, change and share it for fr
 - The recorder stores the keys you press while recording in a file on your computer. Don't type passwords while recording.
 - Outside of a recording, AnyKey stores nothing you type. It only checks whether a key is one of your shortcuts.
 - Settings and the last recording are stored in `settings.json` and `recording.json` on your computer.
-- The Accessibility permission on macOS is used only for your shortcuts, recordings and macros.
+- The Accessibility permission on macOS and Android is used only for your shortcuts, recordings and macros.

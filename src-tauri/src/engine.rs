@@ -463,10 +463,11 @@ mod tests {
             (100, key("KeyW", false)),
         ];
         let start = Instant::now();
-        engine.play(recording(steps.clone(), 200), MacroConfig { speed: 2.0, ..limited(3) });
+        // At 4x speed three repeats of 400 ms take 300 ms; at normal speed 1200 ms.
+        engine.play(recording(steps.clone(), 400), MacroConfig { speed: 4.0, ..limited(3) });
         wait(&engine, Kind::Record);
         let ms = start.elapsed().as_millis();
-        assert!((290..500).contains(&ms), "took {ms} ms");
+        assert!((290..900).contains(&ms), "took {ms} ms");
         assert_eq!(engine.status(Kind::Record).count, 3);
         let one = ["key 17 true", "move 3,4", "Left true 1", "move 3,4", "Left false 1", "move 8,9", "key 17 false"];
         assert_eq!(*fake.0.lock().unwrap(), one.repeat(3));

@@ -236,6 +236,10 @@ function renderUpdate() {
     checking: tx.checking, latest: fill(tx.latest, current), available: fill(tx.available, version),
     downloading: fill(tx.downloading, version), ready: fill(tx.ready, version), failed: tx.updateFailed,
   }[stage] || fill(tx.version, current);
+  // Release notes are Markdown; show them as plain text.
+  const notes = isNew && (update.notes || "").replace(/^#+ */gm, "").replace(/^[-*] /gm, "• ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*`]/g, "").trim();
+  $("notes").hidden = !notes;
+  $("notes").lastElementChild.textContent = notes || "";
   $("updateButton").textContent = { available: tx.download, downloading: tx.download, ready: tx.restart }[stage] || tx.checkNow;
   $("updateButton").disabled = stage === "checking" || stage === "downloading";
 }
@@ -308,7 +312,8 @@ function bindUpdates() {
   });
   $("findOld").addEventListener("click", async () => {
     $("findOld").disabled = true;
-    showOldCopies(await invoke("find_old_copies"));
+    const copies = await invoke("find_old_copies");
+    if (copies) showOldCopies(copies); // Android opens its own file list instead
     $("findOld").disabled = false;
   });
   // Once at the start and then every six hours.

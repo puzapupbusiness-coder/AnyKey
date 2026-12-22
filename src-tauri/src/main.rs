@@ -437,13 +437,15 @@ struct UpdateInfo {
     current: &'static str,
     stage: Stage,
     version: Option<String>,
+    notes: Option<String>,
 }
 
 #[tauri::command]
 fn update_info(app: State<App>) -> UpdateInfo {
     let update = app.update.lock().unwrap();
     let version = update.found.as_ref().map(|u| u.version.clone());
-    UpdateInfo { current: update::VERSION, stage: update.stage, version }
+    let notes = update.found.as_ref().map(|u| u.notes.clone());
+    UpdateInfo { current: update::VERSION, stage: update.stage, version, notes }
 }
 
 /// Looks for a new version and, with `download`, also gets it. Runs in the background.

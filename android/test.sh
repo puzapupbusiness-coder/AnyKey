@@ -14,7 +14,6 @@ shot() { sleep "${2:-1.5}"; adb exec-out screencap -p > "shots/$1.png"; }
 # A place in the panel, in the page's own units; negative y counts from the bottom.
 tap() { local y=$(dp "$2"); [ "$2" -lt 0 ] && y=$((PH + y)); adb shell input tap $((PX + $(dp "$1"))) $((PY + y)); sleep 1; }
 bubble() { adb shell input tap $((W - $(dp 32))) $((($(dp 52) / 2) + (H - $(dp 52)) * 4 / 10)); sleep 1.5; }
-recent() { adb shell dumpsys input | grep -c "MotionEvent.*$1" || true; }
 fail() { echo "FAILED: $1"; adb logcat -d | grep -iE "anykey|AndroidRuntime" | tail -60; exit 1; }
 
 adb shell am start -n "$ID/.MainActivity"
@@ -26,7 +25,7 @@ tap 210 -33      # Start: shows the target first
 shot 3-target
 tap 210 -33      # Start
 shot 4-running 2
-adb shell dumpsys input | grep -A12 RecentQueue | tail -12
+adb shell dumpsys input | grep -A12 RecentQueue | grep -q "deviceId=-1.*TOUCHSCREEN" || fail "no taps arrive"
 bubble           # stops
 bubble           # opens the panel
 shot 5-count
@@ -50,4 +49,4 @@ adb logcat -d -b crash | grep -q "$ID" && fail "the app crashed"
 adb shell pidof "$ID" || fail "the app is not running"
 echo "AnyKey log:"; adb logcat -d | grep -iE "anykey" | tail -30
 # Small copies in the log, readable without downloading anything.
-for f in shots/*.png; do echo "IMG $f $(ffmpeg -v error -i "$f" -vf scale=-2:640 -q:v 6 -f mjpeg - | base64 -w0)"; done
+for f in shots/*.png; do echo "IMG $f $(convert "$f" -resize x640 -quality 55 jpg:- | base64 -w0)"; done

@@ -105,13 +105,14 @@
   <dialog id="sheet" aria-labelledby="sheetTitle">
     <h2 id="sheetTitle" data-t="updates"></h2>
     <p id="updateText" role="status"></p>
+    <div id="notes" hidden><strong data-t="changes"></strong><p></p></div>
     <button id="updateButton" class="big primary" type="button"></button>
     <div class="list">
       <label class="row">
         <span data-t="autoUpdate"></span>
         <input id="autoUpdate" type="checkbox" role="switch">
       </label>
-      <div class="row not-android">
+      <div class="row">
         <span data-t="oldCopies"></span>
         <button id="findOld" class="cap" type="button" data-t="find"></button>
       </div>

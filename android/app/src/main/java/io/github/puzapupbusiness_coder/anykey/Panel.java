@@ -90,6 +90,10 @@ class Panel extends FrameLayout {
             case "update_check":
                 Updates.check(context, args.optBoolean("download"));
                 return null;
+            case "find_old_copies":
+                context.startActivity(new Intent(context, OldCopies.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                if (service != null) service.closePanel();
+                return null;
             case "update_install":
                 Updates.install(context);
                 return null;

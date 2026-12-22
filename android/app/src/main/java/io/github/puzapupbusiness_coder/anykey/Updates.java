@@ -27,14 +27,15 @@ final class Updates {
     private static final String FILE = "AnyKey-Android.apk";
 
     private static String stage = "idle";
-    private static String version, url, digest;
+    private static String version, notes, url, digest;
     private static File file;
 
     private Updates() {}
 
     static synchronized JSONObject info() throws JSONException {
         return new JSONObject().put("current", BuildConfig.VERSION_NAME).put("stage", stage)
-                .put("version", version == null ? JSONObject.NULL : version);
+                .put("version", version == null ? JSONObject.NULL : version)
+                .put("notes", notes == null ? JSONObject.NULL : notes);
     }
 
     private static synchronized void set(String newStage) {
@@ -89,6 +90,7 @@ final class Updates {
             if (asset.getString("name").equals(FILE) && address.startsWith(DOWNLOADS) && sum.startsWith("sha256:")) {
                 synchronized (Updates.class) {
                     version = tag;
+                    notes = release.isNull("body") ? "" : release.getString("body");
                     url = address;
                     digest = sum;
                 }

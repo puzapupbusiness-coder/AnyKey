@@ -145,6 +145,8 @@ input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 28p
 #sheet h2 { font-size: 17px; font-weight: 600; text-align: center; }
 #sheet > p { margin: 6px 0 14px; text-align: center; color: var(--muted); }
 #sheet .big { width: 100%; }
+#notes { max-height: 150px; margin-bottom: 14px; padding: 10px 14px; border-radius: 16px; background: var(--fill); overflow-y: auto; }
+#notes p { margin-top: 4px; white-space: pre-line; -webkit-user-select: text; user-select: text; }
 #sheet .list { margin: 14px 0; box-shadow: none; background: var(--fill); }
 #sheet .cap { background: var(--thumb); }
 #oldList:not(:empty) { border-top: .5px solid var(--line); padding: 6px 0; }

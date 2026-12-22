@@ -11,4 +11,5 @@ First public release.
 - Updates from inside the app, and a search for old copies to delete.
 - Intervals from 1 ms to hours, random offset, repeat limit and double click.
 - 10 languages, light and dark.
-- macOS (Apple silicon and Intel) and Windows builds.
+- Android app with a round button that stays above other apps, tap and long press macros and a touch recorder.
+- macOS (Apple silicon and Intel), Windows and Android builds.

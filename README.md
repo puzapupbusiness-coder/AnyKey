@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/icon.svg" width="112" alt=""></p>
 <h1 align="center">AnyKey</h1>
-<p align="center">Auto clicker and key macro for Mac and Windows.</p>
+<p align="center">Auto clicker and key macro for Mac, Windows and Android.</p>
 <p align="center">
   <a href="https://github.com/puzapupbusiness-coder/AnyKey/actions/workflows/build.yml"><img src="https://github.com/puzapupbusiness-coder/AnyKey/actions/workflows/build.yml/badge.svg" alt="Build"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
@@ -31,6 +31,7 @@ Download from [Releases](https://github.com/puzapupbusiness-coder/AnyKey/release
 | macOS 11 and later (Apple silicon and Intel) | `AnyKey-macOS.dmg` |
 | Windows 10 / 11 (64-bit) | `AnyKey-Windows-Setup.exe` |
 | Windows, no install | `AnyKey-Windows-Portable.exe` |
+| Android 8 and later | `AnyKey-Android.apk` |
 
 ### First launch on Mac
 
@@ -45,6 +46,12 @@ After an update macOS asks for Accessibility access again, because the app is no
 ### First launch on Windows
 
 If SmartScreen appears, choose **More info > Run anyway**.
+
+### First launch on Android
+
+1. Open the APK and allow your browser or file manager to install apps.
+2. Open AnyKey, tap **Open Accessibility**, choose AnyKey and turn it on. AnyKey uses this only to tap for you and to show its round button. It can't read your screen.
+3. If Android says "Restricted setting", open the app info of AnyKey, tap **⋮** and choose **Allow restricted settings**. Then try again.
 
 ## Use
 
@@ -78,6 +85,15 @@ Turn **Mouse movement** off to click wherever the mouse is. The mouse wheel is n
 | Repeat limit | Stops after the number you enter. |
 | Click target | Shows a marker on the screen. Drag it to where the macro should click. You can also click the coordinates and move the mouse there within 3 seconds. |
 
+### On Android
+
+The interface is the same, but smaller. **−** shrinks it to a round button that stays above your other apps. Tap the button to open AnyKey again. While a macro runs the button is red, and a tap stops it.
+
+- **Tap** and **Long press** take the place of the left and right click. Drag the target to where to tap.
+- **Record** repeats the taps and swipes you make, also with several fingers. Each touch reaches the app below when you lift your finger.
+- Only one macro runs at a time, at up to 200 taps per second. Touching the screen interrupts it for a moment.
+- Android doesn't let apps press keys in other apps, so there is no **Key** macro.
+
 ## Tips
 
 - **Start at 100 ms (10 per second).** Many apps can't process clicks faster than 10 ms, and very high speeds can freeze them.
@@ -99,7 +115,7 @@ npm run dev        # development
 npm run build      # installer
 ```
 
-Tests: `cd src-tauri && cargo test`. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Tests: `cd src-tauri && cargo test`. For Android: `gradle -p android assembleRelease`. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and terms
 

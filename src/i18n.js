@@ -21,6 +21,7 @@ const LANGUAGES = {
     latest: "{0} is the latest version.", available: "Version {0} is available.", download: "Download", downloading: "Downloading {0}…", ready: "Version {0} is ready to install.",
     restart: "Restart and update", updateFailed: "The update did not work. Try again later.", autoUpdate: "Download automatically", oldCopies: "Old versions", find: "Find",
     noOld: "No old versions found.", remove: "Delete", removeFailed: "Could not delete it", close: "Done",
+    changes: "What’s new",
     android: {
       fixed: "Tap target", dragDot: "Drag the target to where it should tap.",
       left: "Tap", right: "Long press", double: "Double tap", clicksPerSec: "taps / second",
@@ -52,6 +53,7 @@ const LANGUAGES = {
     latest: "{0} en son sürüm.", available: "{0} sürümü çıktı.", download: "İndir", downloading: "{0} indiriliyor…", ready: "{0} sürümü kurulmaya hazır.",
     restart: "Yeniden başlat ve güncelle", updateFailed: "Güncelleme olmadı. Sonra tekrar dene.", autoUpdate: "Otomatik indir", oldCopies: "Eski sürümler", find: "Bul",
     noOld: "Eski sürüm yok.", remove: "Sil", removeFailed: "Silinemedi", close: "Tamam",
+    changes: "Neler değişti",
     android: {
       fixed: "Sabit nokta", dragDot: "İşareti dokunulacak yere sürükle.",
       left: "Dokunma", right: "Uzun basma", double: "Çift dokunma", clicksPerSec: "dokunuş / saniye",
@@ -83,6 +85,7 @@ const LANGUAGES = {
     latest: "{0} ist die neueste Version.", available: "Version {0} ist verfügbar.", download: "Laden", downloading: "{0} wird geladen…", ready: "Version {0} ist bereit.",
     restart: "Neu starten und aktualisieren", updateFailed: "Update fehlgeschlagen. Versuche es später erneut.", autoUpdate: "Automatisch laden", oldCopies: "Alte Versionen", find: "Suchen",
     noOld: "Keine alten Versionen gefunden.", remove: "Löschen", removeFailed: "Löschen nicht möglich", close: "Fertig",
+    changes: "Neuerungen",
     android: {
       fixed: "Ziel", dragDot: "Ziehe das Ziel an die gewünschte Stelle.",
       left: "Tippen", right: "Lang drücken", double: "Doppeltippen", clicksPerSec: "Tipps / Sekunde",
@@ -114,6 +117,7 @@ const LANGUAGES = {
     latest: "{0} est la dernière version.", available: "La version {0} est disponible.", download: "Télécharger", downloading: "Téléchargement de {0}…", ready: "La version {0} est prête.",
     restart: "Redémarrer et mettre à jour", updateFailed: "Échec de la mise à jour. Réessayez plus tard.", autoUpdate: "Télécharger automatiquement", oldCopies: "Anciennes versions", find: "Chercher",
     noOld: "Aucune ancienne version.", remove: "Supprimer", removeFailed: "Suppression impossible", close: "OK",
+    changes: "Nouveautés",
     android: {
       fixed: "Cible", dragDot: "Placez la cible au bon endroit.",
       left: "Appui", right: "Appui long", double: "Double appui", clicksPerSec: "appuis / seconde",
@@ -145,6 +149,7 @@ const LANGUAGES = {
     latest: "{0} es la última versión.", available: "La versión {0} está disponible.", download: "Descargar", downloading: "Descargando {0}…", ready: "La versión {0} está lista.",
     restart: "Reiniciar y actualizar", updateFailed: "No se pudo actualizar. Inténtalo más tarde.", autoUpdate: "Descargar automáticamente", oldCopies: "Versiones antiguas", find: "Buscar",
     noOld: "No hay versiones antiguas.", remove: "Eliminar", removeFailed: "No se pudo eliminar", close: "Listo",
+    changes: "Novedades",
     android: {
       fixed: "Objetivo", dragDot: "Arrastra el objetivo a su lugar.",
       left: "Toque", right: "Mantener", double: "Doble toque", clicksPerSec: "toques / segundo",
@@ -176,6 +181,7 @@ const LANGUAGES = {
     latest: "{0} è l’ultima versione.", available: "È disponibile la versione {0}.", download: "Scarica", downloading: "Download di {0}…", ready: "La versione {0} è pronta.",
     restart: "Riavvia e aggiorna", updateFailed: "Aggiornamento non riuscito. Riprova più tardi.", autoUpdate: "Scarica automaticamente", oldCopies: "Vecchie versioni", find: "Trova",
     noOld: "Nessuna vecchia versione.", remove: "Elimina", removeFailed: "Impossibile eliminare", close: "Fine",
+    changes: "Novità",
     android: {
       fixed: "Bersaglio", dragDot: "Trascina il bersaglio al suo posto.",
       left: "Tocco", right: "Tocco lungo", double: "Doppio tocco", clicksPerSec: "tocchi / secondo",
@@ -207,6 +213,7 @@ const LANGUAGES = {
     latest: "{0} é a versão mais recente.", available: "A versão {0} está disponível.", download: "Baixar", downloading: "Baixando {0}…", ready: "A versão {0} está pronta.",
     restart: "Reiniciar e atualizar", updateFailed: "Não foi possível atualizar. Tente mais tarde.", autoUpdate: "Baixar automaticamente", oldCopies: "Versões antigas", find: "Buscar",
     noOld: "Nenhuma versão antiga.", remove: "Excluir", removeFailed: "Não foi possível excluir", close: "Concluir",
+    changes: "Novidades",
     android: {
       fixed: "Alvo", dragDot: "Arraste o alvo até o lugar certo.",
       left: "Toque", right: "Toque longo", double: "Toque duplo", clicksPerSec: "toques / segundo",
@@ -238,6 +245,7 @@ const LANGUAGES = {
     latest: "{0} — последняя версия.", available: "Доступна версия {0}.", download: "Скачать", downloading: "Загрузка {0}…", ready: "Версия {0} готова к установке.",
     restart: "Перезапустить и обновить", updateFailed: "Не удалось обновить. Попробуйте позже.", autoUpdate: "Скачивать автоматически", oldCopies: "Старые версии", find: "Найти",
     noOld: "Старых версий нет.", remove: "Удалить", removeFailed: "Не удалось удалить", close: "Готово",
+    changes: "Что нового",
     android: {
       fixed: "Метка", dragDot: "Перетащите метку в нужное место.",
       left: "Касание", right: "Удержание", double: "Двойное касание", clicksPerSec: "касаний / сек",
@@ -269,6 +277,7 @@ const LANGUAGES = {
     latest: "{0} は最新バージョンです。", available: "バージョン {0} があります。", download: "ダウンロード", downloading: "{0} をダウンロード中…", ready: "バージョン {0} の準備ができました。",
     restart: "再起動して更新", updateFailed: "更新できませんでした。後でもう一度お試しください。", autoUpdate: "自動でダウンロード", oldCopies: "古いバージョン", find: "探す",
     noOld: "古いバージョンはありません。", remove: "削除", removeFailed: "削除できませんでした", close: "完了",
+    changes: "変更点",
     android: {
       fixed: "タップ位置", dragDot: "マークをタップ位置へドラッグ。",
       left: "タップ", right: "長押し", double: "ダブルタップ", clicksPerSec: "タップ / 秒",
@@ -300,6 +309,7 @@ const LANGUAGES = {
     latest: "{0} 已是最新版本。", available: "版本 {0} 可用。", download: "下载", downloading: "正在下载 {0}…", ready: "版本 {0} 可以安装了。",
     restart: "重启并更新", updateFailed: "更新失败，请稍后再试。", autoUpdate: "自动下载", oldCopies: "旧版本", find: "查找",
     noOld: "没有找到旧版本。", remove: "删除", removeFailed: "无法删除", close: "完成",
+    changes: "更新内容",
     android: {
       fixed: "点按标记", dragDot: "将标记拖到要点按的位置。",
       left: "点按", right: "长按", double: "双击", clicksPerSec: "次点按 / 秒",

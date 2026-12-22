@@ -23,6 +23,9 @@ fn text(error: impl ToString) -> String {
 #[derive(Deserialize)]
 struct Release {
     tag_name: String,
+    /// What changed, in Markdown.
+    #[serde(default)]
+    body: Option<String>,
     assets: Vec<Asset>,
 }
 
@@ -38,6 +41,7 @@ struct Asset {
 #[derive(Clone, Debug)]
 pub struct Update {
     pub version: String,
+    pub notes: String,
     asset: Asset,
 }
 
@@ -60,7 +64,8 @@ fn pick(release: Release, file: &str, current: &str) -> Option<Update> {
             && a.browser_download_url.starts_with(DOWNLOADS)
             && a.digest.as_ref().is_some_and(|d| d.starts_with("sha256:"))
     })?;
-    Some(Update { version: release.tag_name.trim_start_matches('v').into(), asset })
+    let notes = release.body.unwrap_or_default();
+    Some(Update { version: release.tag_name.trim_start_matches('v').into(), notes, asset })
 }
 
 /// macOS and Windows both come with curl.
@@ -380,6 +385,7 @@ mod tests {
     fn takes_only_this_projects_files_with_a_checksum() {
         let release = |url: &str, digest: Option<&str>| Release {
             tag_name: "v9.0.0".into(),
+            body: Some("- New".into()),
             assets: vec![Asset {
                 name: "A.dmg".into(),
                 browser_download_url: url.into(),
