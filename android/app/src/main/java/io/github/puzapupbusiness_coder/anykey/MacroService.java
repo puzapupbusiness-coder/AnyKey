@@ -300,6 +300,8 @@ public class MacroService extends AccessibilityService {
      * soon as the fingers are up.
      */
     private final class Recorder extends View {
+        /** MotionEvent.FLAG_IS_ACCESSIBILITY_EVENT, which is not public. */
+        private static final int FROM_ACCESSIBILITY = 0x800;
         private final Recording result = new Recording();
         private final long start = SystemClock.uptimeMillis();
         /** Time spent on repeating gestures, which is not part of the recording. */
@@ -324,6 +326,8 @@ public class MacroService extends AccessibilityService {
         @Override
         @android.annotation.SuppressLint("ClickableViewAccessibility")
         public boolean onTouchEvent(MotionEvent event) {
+            // A repeated gesture that arrived before touches were let through.
+            if ((event.getFlags() & FROM_ACCESSIBILITY) != 0) return true;
             int index = event.getActionIndex(), id = event.getPointerId(index);
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
@@ -377,7 +381,7 @@ public class MacroService extends AccessibilityService {
                     setTouchable(true);
                     repeating += SystemClock.uptimeMillis() - from;
                 });
-            }, 50);
+            }, 100);
         }
 
         private void setTouchable(boolean on) {
