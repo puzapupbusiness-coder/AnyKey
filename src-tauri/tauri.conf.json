@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "AnyKey",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "identifier": "io.github.puzapupbusiness-coder.anykey",
   "build": { "frontendDist": "../src" },
   "app": {
@@ -31,6 +31,8 @@
     "active": true,
     "targets": ["dmg", "app", "nsis"],
     "category": "Utility",
+    "publisher": "AnyKey contributors",
+    "homepage": "https://github.com/puzapupbusiness-coder/AnyKey",
     "copyright": "© 2026 AnyKey contributors",
     "shortDescription": "Auto clicker and key macro",
     "licenseFile": "../LICENSE",

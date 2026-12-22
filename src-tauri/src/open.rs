@@ -35,6 +35,20 @@ fn is_url(target: &str) -> Result<bool> {
     Ok(false)
 }
 
+/// The app the user means: the same name, else one that begins with it or contains it.
+#[allow(dead_code)]
+fn best<T>(name: &str, mut apps: Vec<(String, T)>) -> Option<T> {
+    // "İ" would become two characters.
+    let lower = |s: &str| s.replace('İ', "i").to_lowercase();
+    let name = lower(name);
+    apps.sort_by_key(|(app, _)| app.chars().count());
+    let find = |fits: &dyn Fn(&str) -> bool| apps.iter().position(|(app, _)| fits(&lower(app)));
+    let found = find(&|app| app == name).or_else(|| {
+        (name.chars().count() > 2).then(|| find(&|app| app.starts_with(&name)).or_else(|| find(&|app| app.contains(&name))))?
+    })?;
+    Some(apps.swap_remove(found).1)
+}
+
 /// Runs a helper program, but not longer than the macro. Returns what it printed.
 #[allow(dead_code)]
 fn run(command: &mut Command, active: &dyn Fn() -> bool) -> Result<String> {
@@ -104,12 +118,19 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use super::*;
-    use std::{os::windows::process::CommandExt, path::Path, ptr::null, sync::mpsc};
-    use windows_sys::Win32::{
-        System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE},
-        UI::{
-            Shell::{ShellExecuteExW, SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW},
-            WindowsAndMessaging::SW_SHOWNORMAL,
+    use std::sync::mpsc;
+    use windows::{
+        core::{w, HSTRING, PWSTR},
+        Win32::{
+            System::Com::{CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE},
+            UI::{
+                Shell::{
+                    BHID_EnumItems, IEnumShellItems, IShellItem, SHCreateItemFromParsingName, ShellExecuteExW,
+                    SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SIGDN, SIGDN_NORMALDISPLAY,
+                    SIGDN_PARENTRELATIVEPARSING,
+                },
+                WindowsAndMessaging::SW_SHOWNORMAL,
+            },
         },
     };
 
@@ -122,25 +143,15 @@ mod platform {
         shell(name, active).or_else(|_| shell(&format!(r"shell:AppsFolder\{}", start_menu(name, active)?), active))
     }
 
-    fn shell(file: &str, active: &dyn Fn() -> bool) -> Result<()> {
-        let file: Vec<u16> = file.encode_utf16().chain([0]).collect();
+    /// Shell calls can take long, and a stop must not wait for them.
+    fn aside<T: Send + 'static>(active: &dyn Fn() -> bool, work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
         let (send, receive) = mpsc::channel();
-        // The call can take long, and a stop must not wait for it.
-        thread::spawn(move || unsafe {
-            let com = CoInitializeEx(null(), (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32);
-            let mut info = SHELLEXECUTEINFOW {
-                cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-                fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
-                lpFile: file.as_ptr(),
-                nShow: SW_SHOWNORMAL,
-                ..std::mem::zeroed()
-            };
-            let done = ShellExecuteExW(&mut info) != 0;
-            let error = std::io::Error::last_os_error();
-            if com >= 0 {
-                CoUninitialize();
+        thread::spawn(move || {
+            let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+            let _ = send.send(work());
+            if com.is_ok() {
+                unsafe { CoUninitialize() };
             }
-            let _ = send.send(if done { Ok(()) } else { Err(error.to_string()) });
         });
         let end = Instant::now() + TIMEOUT;
         while active() && Instant::now() < end {
@@ -151,29 +162,49 @@ mod platform {
         Err("stopped".into())
     }
 
+    fn shell(file: &str, active: &dyn Fn() -> bool) -> Result<()> {
+        let file = HSTRING::from(file);
+        aside(active, move || {
+            let mut info = SHELLEXECUTEINFOW {
+                cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+                fMask: SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC,
+                lpFile: windows::core::PCWSTR(file.as_ptr()),
+                nShow: SW_SHOWNORMAL.0,
+                ..Default::default()
+            };
+            unsafe { ShellExecuteExW(&mut info) }.map_err(|e| e.to_string())
+        })
+    }
+
     /// Finds an app by its name in the Start menu, which is in the user's language.
     pub fn start_menu(name: &str, active: &dyn Fn() -> bool) -> Result<String> {
-        // The name comes in through the environment, so it is never part of the script.
-        const SCRIPT: &str = "\
-            [Console]::OutputEncoding = [Text.Encoding]::UTF8; \
-            $n = $env:ANYKEY_APP; $c = 'CurrentCultureIgnoreCase'; \
-            $apps = @(Get-StartApps | Sort-Object { $_.Name.Length }); \
-            $app = $apps | Where-Object { $_.Name.Equals($n, $c) } | Select-Object -First 1; \
-            if (!$app -and $n.Length -gt 2) { $app = $apps | Where-Object { $_.Name.StartsWith($n, $c) } | Select-Object -First 1 }; \
-            if (!$app -and $n.Length -gt 2) { $app = $apps | Where-Object { $_.Name.IndexOf($n, $c) -ge 0 } | Select-Object -First 1 }; \
-            if (!$app) { exit 1 }; \
-            $app.AppID";
-        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-        let mut command = Command::new(Path::new(&root).join(r"System32\WindowsPowerShell\v1.0\powershell.exe"));
-        command
-            .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
-            .env("ANYKEY_APP", name)
-            .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        let id = run(&mut command, active)?;
-        match id.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}') {
-            "" => Err("no such app".into()),
-            id => Ok(id.into()),
+        let name = name.to_string();
+        aside(active, move || {
+            let apps = unsafe { apps() }.map_err(|e| e.to_string())?;
+            best(&name, apps).ok_or_else(|| "no such app".into())
+        })
+    }
+
+    /// Name and id of everything in the Start menu.
+    unsafe fn apps() -> windows::core::Result<Vec<(String, String)>> {
+        let folder: IShellItem = SHCreateItemFromParsingName(w!("shell:AppsFolder"), None)?;
+        let items: IEnumShellItems = folder.BindToHandler(None, &BHID_EnumItems)?;
+        let mut apps = vec![];
+        loop {
+            let mut next = [None];
+            let _ = items.Next(&mut next, None);
+            let [Some(item)] = next else { return Ok(apps) };
+            if let (Ok(name), Ok(id)) = (label(&item, SIGDN_NORMALDISPLAY), label(&item, SIGDN_PARENTRELATIVEPARSING)) {
+                apps.push((name, id));
+            }
         }
+    }
+
+    unsafe fn label(item: &IShellItem, kind: SIGDN) -> windows::core::Result<String> {
+        let text: PWSTR = item.GetDisplayName(kind)?;
+        let copy = String::from_utf16_lossy(text.as_wide());
+        CoTaskMemFree(Some(text.as_ptr() as _));
+        Ok(copy)
     }
 }
 
@@ -216,6 +247,16 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_app_the_user_means() {
+        let find = |name| best(name, ["Not Defteri", "Notion", "Google Chrome", "İşaretler", "Notion Calendar"].map(|a| (a.into(), a)).into());
+        assert_eq!(find("not defteri"), Some("Not Defteri"));
+        assert_eq!(find("notion"), Some("Notion"));
+        assert_eq!(find("chrome"), Some("Google Chrome"));
+        assert_eq!(find("işaret"), Some("İşaretler"));
+        assert_eq!(find("no"), None);
+    }
+
+    #[test]
     fn unknown_app_fails() {
         assert!(open("no such app anykey", &|| true).is_err());
     }
@@ -225,9 +266,9 @@ mod tests {
     #[ignore = "opens a real app"]
     fn opens_an_app() {
         open(if cfg!(windows) { "notepad" } else { "TextEdit" }, &|| true).unwrap();
-        // Depends on the search index and Start menu of the machine, so only for the log.
         #[cfg(windows)]
-        println!("Start menu: {:?}", platform::start_menu("Windows PowerShell", &|| true));
+        platform::start_menu("powershell", &|| true).unwrap();
+        // Depends on the search index of the machine, so only for the log.
         #[cfg(target_os = "macos")]
         println!("Spotlight: {:?}", platform::by_display_name("TextEdit", &|| true));
     }

@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
+- Windows: uses the web and Start menu functions of Windows instead of hidden helper programs, which virus scanners distrust.
 - Tasks also work on macOS versions with an older Safari.
 - Android: says what to do when the Android System WebView is too old, instead of an empty window.
 

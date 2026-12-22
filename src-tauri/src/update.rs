@@ -68,27 +68,7 @@ fn pick(release: Release, file: &str, current: &str) -> Option<Update> {
     Some(Update { version: release.tag_name.trim_start_matches('v').into(), notes, asset })
 }
 
-/// macOS and Windows both come with curl.
-fn curl() -> Command {
-    #[cfg(windows)]
-    {
-        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
-        quiet(Command::new(Path::new(&root).join(r"System32\curl.exe")))
-    }
-    #[cfg(target_os = "macos")]
-    return Command::new("/usr/bin/curl");
-    #[cfg(target_os = "linux")]
-    return Command::new("curl");
-}
-
-/// Without a console window popping up.
-#[cfg(windows)]
-fn quiet(mut command: Command) -> Command {
-    use std::os::windows::process::CommandExt;
-    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    command
-}
-
+#[cfg(not(windows))]
 fn run(command: &mut Command) -> Result<Vec<u8>> {
     let out = command.output().map_err(text)?;
     if out.status.success() {
@@ -99,13 +79,11 @@ fn run(command: &mut Command) -> Result<Vec<u8>> {
 }
 
 pub fn check() -> Result<Option<Update>> {
-    // 404 means that nothing is released yet.
-    let args = ["-sSL", "--proto", "=https", "--max-time", "20", "-w", "\n%{http_code}", API];
-    let out = String::from_utf8(run(curl().args(args))?).map_err(text)?;
-    match out.rsplit_once('\n') {
-        Some((body, "200")) => Ok(pick(serde_json::from_str(body).map_err(text)?, platform::file(), VERSION)),
-        Some((_, "404")) => Ok(None),
-        other => Err(format!("GitHub answered {}", other.map_or("nothing", |o| o.1))),
+    let mut body = vec![];
+    match web::get(API, 20, &mut body)? {
+        200 => Ok(pick(serde_json::from_slice(&body).map_err(text)?, platform::file(), VERSION)),
+        404 => Ok(None), // nothing is released yet
+        status => Err(format!("GitHub answered {status}")),
     }
 }
 
@@ -117,15 +95,119 @@ pub fn download(update: &Update, dir: &Path) -> Result<PathBuf> {
     if checksum(&file).is_ok_and(|sum| sum == digest) {
         return Ok(file); // already here
     }
-    run(curl()
-        .args(["-fsSL", "--proto", "=https", "--retry", "2", "--max-time", "900", "-o"])
-        .arg(&file)
-        .arg(&update.asset.browser_download_url))?;
+    let mut tries = 3;
+    loop {
+        tries -= 1;
+        let mut to = File::create(&file).map_err(text)?;
+        let error = match web::get(&update.asset.browser_download_url, 900, &mut to) {
+            Ok(200) => break,
+            Ok(status) => format!("GitHub answered {status}"),
+            Err(error) => error,
+        };
+        if tries == 0 {
+            let _ = fs::remove_file(&file);
+            return Err(error);
+        }
+    }
     if checksum(&file).map_err(text)? != digest {
         let _ = fs::remove_file(&file);
         return Err("the checksum of the download does not match".into());
     }
     Ok(file)
+}
+
+/// macOS comes with curl.
+#[cfg(not(windows))]
+mod web {
+    use super::*;
+
+    /// Loads an https address into `to` and returns the status.
+    pub fn get(url: &str, seconds: u32, to: &mut dyn io::Write) -> Result<u32> {
+        let curl = if cfg!(target_os = "macos") { "/usr/bin/curl" } else { "curl" };
+        let seconds = seconds.to_string();
+        // The status comes last, in three digits.
+        let mut out = run(Command::new(curl).args(["-sSL", "--proto", "=https", "--max-time", &seconds, "-w", "%{http_code}", url]))?;
+        let status = out.split_off(out.len().saturating_sub(3));
+        to.write_all(&out).map_err(text)?;
+        String::from_utf8_lossy(&status).parse().map_err(text)
+    }
+}
+
+/// Windows has its own web functions. Starting curl without a window looks like
+/// malware to virus scanners.
+#[cfg(windows)]
+mod web {
+    use super::*;
+    use std::{ffi::c_void, ptr::null};
+    use windows_sys::Win32::Networking::WinHttp::*;
+
+    struct Handle(*mut c_void);
+
+    impl Handle {
+        fn new(handle: *mut c_void) -> Result<Self> {
+            if handle.is_null() { Err(text(io::Error::last_os_error())) } else { Ok(Self(handle)) }
+        }
+    }
+
+    impl Drop for Handle {
+        fn drop(&mut self) {
+            unsafe { WinHttpCloseHandle(self.0) };
+        }
+    }
+
+    fn done(result: i32) -> Result<()> {
+        if result == 0 { Err(text(io::Error::last_os_error())) } else { Ok(()) }
+    }
+
+    fn wide(text: &str) -> Vec<u16> {
+        text.encode_utf16().chain([0]).collect()
+    }
+
+    /// Loads an https address into `to` and returns the status.
+    pub fn get(url: &str, seconds: u32, to: &mut dyn io::Write) -> Result<u32> {
+        let address = url.strip_prefix("https://").ok_or("not https")?;
+        let (host, path) = address.split_once('/').ok_or("no path")?;
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(seconds.into());
+        unsafe {
+            let agent = wide(&format!("AnyKey/{VERSION}"));
+            let session = Handle::new(WinHttpOpen(agent.as_ptr(), WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, null(), null(), 0))?;
+            done(WinHttpSetTimeouts(session.0, 10_000, 10_000, 20_000, 20_000))?;
+            let server = Handle::new(WinHttpConnect(session.0, wide(host).as_ptr(), INTERNET_DEFAULT_HTTPS_PORT, 0))?;
+            // Redirects are followed, but never from https to http.
+            let request = Handle::new(WinHttpOpenRequest(
+                server.0,
+                wide("GET").as_ptr(),
+                wide(&format!("/{path}")).as_ptr(),
+                null(),
+                null(),
+                null(),
+                WINHTTP_FLAG_SECURE,
+            ))?;
+            done(WinHttpSendRequest(request.0, null(), 0, null(), 0, 0, 0))?;
+            done(WinHttpReceiveResponse(request.0, std::ptr::null_mut()))?;
+            let (mut status, mut size) = (0u32, size_of::<u32>() as u32);
+            done(WinHttpQueryHeaders(
+                request.0,
+                WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                null(),
+                (&raw mut status).cast(),
+                &mut size,
+                std::ptr::null_mut(),
+            ))?;
+            let mut buffer = vec![0u8; 64 * 1024];
+            loop {
+                let mut read = 0;
+                done(WinHttpReadData(request.0, buffer.as_mut_ptr().cast(), buffer.len() as u32, &mut read))?;
+                if read == 0 {
+                    return Ok(status);
+                }
+                to.write_all(&buffer[..read as usize]).map_err(text)?;
+                if std::time::Instant::now() > end {
+                    return Err("this took too long".into());
+                }
+            }
+        }
+    }
 }
 
 fn checksum(file: &Path) -> io::Result<String> {
@@ -399,6 +481,17 @@ mod tests {
         assert!(pick(release(&good, sum), "B.exe", "1.0.0").is_none());
         assert!(pick(release(&good, sum), "A.dmg", "9.0.0").is_none());
         assert!(pick(release("https://example.com/A.dmg", sum), "A.dmg", "1.0.0").is_none());
+    }
+
+    /// CI runs it with `cargo test -- --ignored`.
+    #[test]
+    #[ignore = "needs the internet"]
+    fn loads_a_release_file() {
+        let mut to = vec![];
+        assert_eq!(web::get(&format!("{DOWNLOADS}v1.1.0/AnyKey-Windows-Setup.exe"), 60, &mut to).unwrap(), 200);
+        assert_eq!((&to[..2], to.len()), (&b"MZ"[..], 2_318_106));
+        assert_eq!(web::get(&format!("{DOWNLOADS}v0.0.0/none"), 60, &mut vec![]).unwrap(), 404);
+        check().unwrap();
     }
 
     #[test]
