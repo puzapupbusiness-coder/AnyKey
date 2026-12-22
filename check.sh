@@ -3,7 +3,10 @@
 ID=io.github.puzapupbusiness_coder.anykey
 APK=$(ls -d */AnyKey-Android.apk | sort -V | tail -1)
 img() { sleep "$2"; adb exec-out screencap -p > "$1.png"; echo "IMG shots/$1.png $(convert "$1.png" -resize x640 -quality 55 jpg:- | base64 -w0)"; }
-adb install "$APK" || exit 1
+OLD=$(ls -d */AnyKey-Android.apk | sort -V | tail -2 | head -1)
+[ "$OLD" = "$APK" ] || adb install "$OLD" || exit 1
+adb install -r "$APK" || exit 1
+adb shell dumpsys package "$ID" | grep -m1 versionName
 adb logcat -c
 adb shell am start -W -n "$ID/.MainActivity"
 img 1-open 8
