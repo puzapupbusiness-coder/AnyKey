@@ -1,4 +1,7 @@
 "use strict";
+// Missing in the web view of older macOS versions.
+if (![].at) Object.defineProperty(Array.prototype, "at", { value(i) { return this[i < 0 ? this.length + i : i]; } });
+if (!"".at) Object.defineProperty(String.prototype, "at", { value(i) { return this.charAt(i < 0 ? this.length + i : i); } });
 // To add a language, add a block with the same keys; it shows up in the menu.
 const LANGUAGES = {
   en: {

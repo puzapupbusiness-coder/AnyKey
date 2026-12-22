@@ -206,7 +206,7 @@ const Smart = (() => {
     // "e" and "y" join two parts only in these languages; elsewhere they are keys.
     const romance = /(premi|puls|presion|pression|cli[cq]|apri|abr[ea]|esper|aspett|tieni|mant[eé]n|segur|aperte|tecle|escri|escrev|scriv)/iu.test(s);
     const then = "(?:ve\\s+|and\\s+|und\\s+|et\\s+|y\\s+|e\\s+|и\\s+)?(?:daha\\s+sonra|ondan\\s+sonra|bundan\\s+sonra|sonrasında|sonra|ardından|and\\s+then|then|after\\s+that|afterwards|danach|dann|anschließend|puis|ensuite|luego|después|entonces|poi|dopo|depois|então|затем|потом)";
-    const parts = s.split(new RegExp(`\\.(?=\\s|$)|[,;\\n、。，；]|(?<=^|\\s)${then}(?=\\s|$)|それから|その後|次に|そして|然后|接着|之后|再(?=\\p{L})`, "iu"));
+    const parts = s.split(new RegExp(`\\.(?=\\s|$)|[,;\\n、。，；]|(?:^|\\s)${then}(?=\\s|$)|それから|その後|次に|そして|然后|接着|之后|再(?=\\p{L})`, "iu"));
     const out = [];
     for (const part of parts) {
       if (!part || !part.trim()) continue;

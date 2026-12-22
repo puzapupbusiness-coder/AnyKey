@@ -3,7 +3,7 @@
 if (window.AnyKeyNative) {
   const call = async (command, args = {}) => {
     const result = JSON.parse(AnyKeyNative.call(command, JSON.stringify(args)));
-    if (result?.error) throw result.error;
+    if (result && result.error) throw result.error;
     return result;
   };
   const macro = { hours: 0, minutes: 0, seconds: 0, millis: 100, jitterOn: false, jitter: 20, double: false,
@@ -21,11 +21,23 @@ if (window.AnyKeyNative) {
     set_hotkeys: async () => [],
   };
   const handlers = {};
-  window.anykeyEvent = (name, payload) => handlers[name]?.({ payload });
+  window.anykeyEvent = (name, payload) => handlers[name] && handlers[name]({ payload });
   window.__TAURI__ = {
     core: { invoke: (command, args) => (commands[command] || ((a) => call(command, a)))(args) },
     window: { getCurrentWindow: () => ({ minimize: () => call("minimize"), close: () => call("close") }) },
     event: { listen: (name, handler) => { handlers[name] = handler; } },
   };
   document.documentElement.dataset.os = "android";
+
+  // Android System WebView draws the page. Very old ones cannot, so say what to do. This file
+  // must stay readable for them.
+  if (!Element.prototype.replaceChildren || !CSS.supports("selector(:is(a))")) {
+    const tr = navigator.language.startsWith("tr");
+    addEventListener("DOMContentLoaded", () => {
+      document.body.textContent = tr
+        ? "AnyKey için Android System WebView güncel olmalı. Play Store’da “Android System WebView” uygulamasını güncelle, sonra AnyKey’i yeniden aç."
+        : "AnyKey needs a newer Android System WebView. Update “Android System WebView” in the Play Store, then open AnyKey again.";
+      document.body.style.cssText = "display:flex;align-items:center;padding:28px;text-align:center;font:16px/1.5 sans-serif;color:#1d1d1f";
+    });
+  }
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Tasks also work on macOS versions with an older Safari.
+- Android: says what to do when the Android System WebView is too old, instead of an empty window.
+
 ## 1.2.0
 
 - Tasks: describe what to do, such as "open YouTube, press WASD, then wait 3 seconds", and AnyKey turns it into steps. Works in all 10 languages, without an account or internet.
