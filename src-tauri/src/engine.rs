@@ -430,6 +430,15 @@ mod tests {
         }
     }
 
+    /// Waits for what the macro should do; CI machines are too busy for fixed pauses.
+    fn until(fake: &Fake, done: impl Fn(&[String]) -> bool) {
+        let start = Instant::now();
+        while !done(&fake.0.lock().unwrap()) {
+            assert!(start.elapsed() < Duration::from_secs(10), "{:?}", fake.0.lock().unwrap());
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     #[test]
     fn interval_adds_units_and_never_hits_zero() {
         let c = MacroConfig { hours: 1, minutes: 2, seconds: 3, millis: 4, ..Default::default() };
@@ -478,18 +487,13 @@ mod tests {
         let fast = MacroConfig { millis: 2, ..Default::default() };
         engine.start(Kind::Left, fast.clone(), Duration::ZERO);
         engine.start(Kind::Key, fast, Duration::ZERO);
-        thread::sleep(Duration::from_millis(60));
+        let count = |log: &[String], name: &str, d: &str| log.iter().filter(|l| l.starts_with(name) && l.contains(d)).count();
+        until(&fake, |log| ["Left", "key"].iter().all(|name| count(log, name, "true") > 1));
         engine.stop(Kind::Left);
         assert!(!engine.status(Kind::Left).running);
         assert!(engine.status(Kind::Key).running);
         engine.stop_all();
-        thread::sleep(Duration::from_millis(60));
-        let log = fake.0.lock().unwrap();
-        for name in ["Left", "key"] {
-            let of = |d: &str| log.iter().filter(|l| l.starts_with(name) && l.contains(d)).count();
-            assert!(of("true") > 1);
-            assert_eq!(of("true"), of("false"), "{name} was left pressed");
-        }
+        until(&fake, |log| ["Left", "key"].iter().all(|name| count(log, name, "true") == count(log, name, "false")));
     }
 
     #[test]
@@ -566,9 +570,9 @@ mod tests {
         let engine = Engine::new(fake.clone());
         let steps = vec![(0, key("KeyW", true)), (5, click(true)), (60_000, key("KeyW", false))];
         engine.play(recording(steps, 60_000), MacroConfig::default());
-        thread::sleep(Duration::from_millis(60));
+        until(&fake, |log| log.len() == 3);
         engine.stop_all();
-        thread::sleep(Duration::from_millis(60));
+        until(&fake, |log| log.len() >= 5);
         assert_eq!(
             *fake.0.lock().unwrap(),
             ["key 17 true", "move 3,4", "Left true 1", "Left false 1", "key 17 false"]
@@ -625,10 +629,10 @@ mod tests {
         let (fake, engine, config) =
             task(r#"[{"do":"wait","ms":1}, {"do":"key","keys":["ShiftLeft","KeyW"],"hold":60000}, {"do":"click"}]"#);
         engine.start_task(config, Duration::ZERO);
-        thread::sleep(Duration::from_millis(150));
+        until(&fake, |log| log.len() == 2);
         assert_eq!(engine.task_step(), 1);
         engine.stop_all();
-        thread::sleep(Duration::from_millis(100));
+        until(&fake, |log| log.len() >= 4);
         assert_eq!(*fake.0.lock().unwrap(), ["key 42 true", "key 17 true", "key 17 false", "key 42 false"]);
     }
 
