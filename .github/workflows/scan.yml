@@ -4,35 +4,51 @@ on:
     branches: [scan]
 permissions:
   contents: read
+  actions: read
 jobs:
   defender:
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, windows-2022]
+        version: [released, new]
         file: [Setup, Portable]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: "51093232798"
     steps:
       - shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
           $mp = (Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe","C:\Program Files\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
           & $mp -SignatureUpdate | Select-Object -Last 1
+          "policies:"; Get-ItemProperty "HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender","HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Real-Time Protection" -ErrorAction SilentlyContinue | Format-List Disable*
+          Remove-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender" -Recurse -Force -ErrorAction SilentlyContinue
           (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
           Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -PUAProtection Enabled -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High
-          Start-Sleep 5
+          Restart-Service WinDefend -Force -ErrorAction Continue
+          foreach ($i in 1..8) { Start-Sleep 3; if ((Get-MpComputerStatus).RealTimeProtectionEnabled) { break } }
           Get-MpComputerStatus | Format-List AMRunningMode,RealTimeProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled,AntivirusSignatureVersion
           $dir = "$HOME\Downloads"; mkdir $dir -Force | Out-Null; $exe = "$dir\AnyKey-Windows-${{ matrix.file }}.exe"
-          Invoke-WebRequest "https://github.com/puzapupbusiness-coder/AnyKey/releases/download/v1.2.0/AnyKey-Windows-${{ matrix.file }}.exe" -OutFile $exe -UseBasicParsing
-          Set-Content $exe -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/"
+          if ("${{ matrix.version }}" -eq "new") {
+            gh run download $env:RUN -R $env:GITHUB_REPOSITORY -n AnyKey-Windows -D "$HOME\new"
+            Get-ChildItem "$HOME\new" -Recurse -File | ForEach-Object { $_.FullName }
+            Copy-Item (Get-ChildItem "$HOME\new" -Recurse -Filter "*${{ matrix.file }}.exe" | Select-Object -First 1).FullName $exe
+          } else {
+            Invoke-WebRequest "https://github.com/puzapupbusiness-coder/AnyKey/releases/download/v1.2.0/AnyKey-Windows-${{ matrix.file }}.exe" -OutFile $exe -UseBasicParsing
+          }
+          (Get-FileHash $exe).Hash
+          & $mp -Scan -ScanType 3 -File $exe -DisableRemediation
           if ("${{ matrix.file }}" -eq "Setup") {
-            $p = Start-Process $exe "/S" -PassThru -Wait; "setup ended with $($p.ExitCode)"
+            $p = Start-Process $exe "/S" -PassThru; $p.WaitForExit(60000); "setup ended with $($p.ExitCode)"
             $app = Get-ChildItem "$env:LOCALAPPDATA\AnyKey","$env:ProgramFiles\AnyKey" -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -ne uninstall.exe | Select-Object -First 1 -ExpandProperty FullName
           } else { $app = $exe }
           "app: $app"
           $p = Start-Process $app -PassThru
-          foreach ($i in 1..6) { Start-Sleep 10; "after $($i*10) s: running=$(-not $p.HasExited) file=$(Test-Path $app)" }
-          Get-Process | Where-Object Name -match "anykey|powershell|curl" | Format-Table Name,Id
+          foreach ($i in 1..4) { Start-Sleep 10; "after $($i*10) s: running=$(-not $p.HasExited) file=$(Test-Path $app)" }
           "Threats:"; Get-MpThreat | Format-List ThreatName,CategoryID,Resources
+          # Proves that the protection is really watching.
+          "eicar:"; Set-Content "$dir\e.com" ('X5O!P%@AP[4\PZX54(P^)7CC)7}' + '$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*') -NoNewline; Start-Sleep 8; "still there: $(Test-Path "$dir\e.com")"
           Get-WinEvent -LogName "Microsoft-Windows-Windows Defender/Operational" -MaxEvents 60 | Where-Object { $_.Id -in 1006,1007,1008,1015,1116,1117,1118,1119,1121,1160 } | Format-List Id,Message
           exit 0
