@@ -12,6 +12,9 @@ trap images EXIT
 adb root > /dev/null # to put a task in place later
 sleep 3
 adb wait-for-device
+# Google services restart themselves two minutes after the first start and take apps with them.
+adb shell pm disable-user --user 0 com.google.android.gms
+adb shell settings put global hide_error_dialogs 1 # "Launcher isn't responding" on slow machines
 adb install -r "$1"
 adb logcat -c
 read -r W H < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
@@ -82,7 +85,6 @@ settled
 tap 264 58       # Task, the last tab
 shot 10-task
 adb logcat -c
-adb shell dumpsys activity providers com.google.android.gms/.fonts.provider.FontsProvider | grep -iE "record|anykey|client|conn" | head -20
 tap 210 -33      # Start
 shot 11-task-running 3
 adb shell dumpsys window | grep mCurrentFocus | grep -q com.android.settings || fail "the task did not open Settings"
