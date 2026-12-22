@@ -82,7 +82,10 @@ adb shell settings put secure enabled_accessibility_services '""'
 adb shell settings put secure enabled_accessibility_services "$ID/$ID.MacroService"
 adb shell settings put secure accessibility_enabled 1
 settled
+sleep 6          # the page loads slowly right after a restart
 tap 264 58       # Task, the last tab
+sleep 2
+tap 264 58
 shot 10-task
 adb logcat -c
 tap 210 -33      # Start
