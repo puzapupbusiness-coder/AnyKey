@@ -5,6 +5,8 @@ import android.os.Bundle;
 
 /** Shows the interface until Accessibility access is granted; then the round button takes over. */
 public class MainActivity extends Activity {
+    /** On screen until access is granted. */
+    static MainActivity waiting;
     private Panel panel;
 
     @Override
@@ -13,6 +15,7 @@ public class MainActivity extends Activity {
         if (MacroService.running == null) {
             panel = new Panel(this, null);
             setContentView(panel);
+            waiting = this;
         }
     }
 
@@ -29,6 +32,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (waiting == this) waiting = null;
         if (panel != null) panel.web.destroy();
         super.onDestroy();
     }

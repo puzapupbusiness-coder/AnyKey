@@ -39,6 +39,7 @@ public class MacroService extends AccessibilityService {
         targets[1] = new Target(this, "right", 0xFFFF9500);
         bubble = new Bubble(this);
         running = this;
+        if (MainActivity.waiting != null) MainActivity.waiting.finish();
         openPanel();
     }
 
