@@ -34,7 +34,9 @@ settled() {
     sleep 1
   done
 }
-fail() { echo "FAILED: $1"; adb logcat -d | grep -iE "anykey|AndroidRuntime" | tail -60; exit 1; }
+fail() { echo "FAILED: $1"; adb logcat -d | grep -iE "anykey|AndroidRuntime" | tail -60
+  echo "Killed:"; adb logcat -d -b events | grep -E "am_kill|am_proc_died|am_crash|am_force_stop" | tail -20
+  adb logcat -d | grep -E "Killing|Force stopping|FontsProvider|FontLog|has died" | tail -20; exit 1; }
 
 adb shell am start -n "$ID/.MainActivity"
 shot 1-setup 5
@@ -80,6 +82,7 @@ settled
 tap 264 58       # Task, the last tab
 shot 10-task
 adb logcat -c
+adb shell dumpsys activity providers com.google.android.gms/.fonts.provider.FontsProvider | grep -iE "record|anykey|client|conn" | head -20
 tap 210 -33      # Start
 shot 11-task-running 3
 adb shell dumpsys window | grep mCurrentFocus | grep -q com.android.settings || fail "the task did not open Settings"
