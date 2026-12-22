@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -55,6 +55,17 @@ jobs:
           profile: pixel_6
           disable-animations: false
           script: bash android/test.sh out/AnyKey-Android.apk
+      # The release file is signed outside GitHub: the maintainer signs this one and puts it on
+      # the branch android-signed as <version>/AnyKey-Android.apk.
+      - name: Offer the file for signing
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/unsigned" && cp out/AnyKey-Android.apk "$RUNNER_TEMP/unsigned" && cd "$RUNNER_TEMP/unsigned"
+          git init -q -b android-unsigned && git add . 
+          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Test build of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" android-unsigned
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT }}

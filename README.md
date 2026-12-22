@@ -6,7 +6,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-<p align="center"><img src="docs/screenshot.png" width="720" alt="AnyKey window in light and dark"><br><sub>Light and dark. The background follows the desktop behind the window.</sub></p>
+<p align="center"><img src="docs/screenshot.png" width="860" alt="AnyKey: left click macro, a task in light and in dark"><br><sub>A click macro and a task, in light and dark. The background follows the desktop behind the window.</sub></p>
 
 ## Features
 
@@ -88,7 +88,9 @@ Turn **Mouse movement** off to click wherever the mouse is. The mouse wheel is n
 2. Click **Make steps** and check the list. Click a step to change, move or delete it, or choose **Add step** to add one yourself.
 3. Press <kbd>F4</kbd> to run it, and again to stop.
 
-Separate the steps with commas or "then", and put text to type in quotes if it contains a comma. AnyKey recognizes commands such as open, press, hold, type, click, scroll, wait, search and repeat in all 10 languages. It works with word lists on your computer, not with an online AI, so it can't answer questions or find buttons on the screen. Parts that it doesn't understand are shown and left out.
+Commas or "then" between the steps help, but you can leave them out. Put text to type in quotes if it contains a comma or a command. AnyKey recognizes commands such as open, press, hold, type, click, scroll, wait, search and repeat in all 10 languages, and shortcuts such as copy, paste, save, new tab and refresh. It forgives missing accents and small typing mistakes. It works with word lists on your computer, not with an online AI, so it can't answer questions or find buttons on the screen. Parts that it doesn't understand are shown and left out.
+
+Click the name above the text to save more tasks, rename them or switch between them. <kbd>F4</kbd> runs the one that is open.
 
 After opening something AnyKey waits 3 seconds. Make that step longer if the page or program loads slowly.
 

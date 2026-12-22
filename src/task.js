@@ -17,6 +17,8 @@ function isAndroidPage() {
 let openStep = -1, stepsShown = "", missed = [], undo = null, pressed = [];
 // Android: the target of the tap tab is borrowed to choose the place for a step.
 let aiming = null;
+// The last error belongs to a task that is no longer shown.
+let oldError = false;
 
 const task = () => settings.task;
 const stepsText = () => JSON.stringify([task().steps, openStep, settings.lang, listening === "step" && pressed, picking]);
@@ -68,19 +70,124 @@ function stepShortcut(step) {
 const taskPresses = (hotkey) => task().steps.some((step) => stepShortcut(step) === hotkey);
 const taskClash = () => shortcuts().map(([, hotkey]) => hotkey).find((hotkey) => hotkey && taskPresses(hotkey));
 
+// ---- The saved tasks ---------------------------------------------------------
+// settings.task is the one that is shown and runs; settings.tasks holds them all.
+// A task without a name of its own is called like the start of its description.
+
+const MAX_TASKS = 50;
+const blankTask = () => ({ name: "", prompt: "", steps: [], limitOn: true, limit: 1 });
+
+function loadTasks() {
+  settings.tasks = (settings.tasks || []).map((saved) => ({ ...blankTask(), ...saved }));
+  if (!settings.tasks.length) settings.tasks.push(blankTask()); // from before there were several
+  if (!settings.tasks[settings.taskIndex]) settings.taskIndex = 0;
+  keepTask();
+}
+
+/** Writes the shown task back into the list. */
+function keepTask() {
+  const { prompt, steps, limitOn, limit } = task();
+  Object.assign(settings.tasks[settings.taskIndex], { prompt, steps, limitOn, limit });
+}
+
+function showTask(i) {
+  settings.taskIndex = i;
+  const { prompt, steps, limitOn, limit } = settings.tasks[i];
+  Object.assign(task(), { prompt, steps, limitOn, limit });
+  missed = [];
+  undo = notice = null;
+  oldError = true;
+  $("prompt").value = prompt;
+  $("steps").scrollTop = 0;
+}
+
+function taskName(i) {
+  const { name, prompt } = settings.tasks[i];
+  const start = prompt.trim().split(/[,;\n、。，；]|\.(?=\s|$)/)[0].trim();
+  return name || start.slice(0, 60) || `${t().task} ${i + 1}`;
+}
+
+const taskRuns = () => !!statuses[KINDS.indexOf("task")]?.running;
+
+/** Changes which task is shown; not while one runs. */
+async function changeTask(change) {
+  if (listening) await stopListening();
+  if (taskRuns() || picking) return;
+  closeStep();
+  keepTask();
+  change();
+  save();
+  render();
+}
+
+const newTask = () => changeTask(() => {
+  settings.tasks.push(blankTask());
+  showTask(settings.tasks.length - 1);
+});
+
+const deleteTask = () => changeTask(() => {
+  const i = settings.taskIndex, [old] = settings.tasks.splice(i, 1), last = !settings.tasks.length;
+  if (last) settings.tasks.push(blankTask());
+  showTask(Math.min(i, settings.tasks.length - 1));
+  undo = { text: t().taskDeleted, back: () => changeTask(() => {
+    settings.tasks.splice(i, last ? 1 : 0, old);
+    showTask(i);
+  }) };
+});
+
+function renameTask() {
+  $("rename").value = taskName(settings.taskIndex);
+  $("taskName").hidden = true;
+  $("rename").hidden = false;
+  $("rename").select();
+}
+
+function endRename(keep) {
+  if ($("rename").hidden) return;
+  const name = $("rename").value.trim(), i = settings.taskIndex;
+  $("rename").hidden = true;
+  $("taskName").hidden = false;
+  // An empty name goes back to the automatic one.
+  if (keep && name !== taskName(i)) settings.tasks[i].name = name;
+  save();
+  render();
+}
+
+function toggleTaskMenu(open) {
+  $("taskMenu").hidden = !open;
+  $("taskName").setAttribute("aria-expanded", open);
+  if (!open) return;
+  const item = (text, action, props) => {
+    const b = element("button", { type: "button", ...props }, element("span", { textContent: text }));
+    b.setAttribute("role", "menuitem");
+    b.addEventListener("click", () => { toggleTaskMenu(false); action(); });
+    return b;
+  };
+  const tx = t(), full = settings.tasks.length >= MAX_TASKS;
+  const empty = settings.tasks.length === 1 && !task().prompt && !task().steps.length && !settings.tasks[0].name;
+  $("taskMenu").replaceChildren(...settings.tasks.map((_, i) => {
+    const b = item(taskName(i), () => changeTask(() => { if (i !== settings.taskIndex) showTask(i); }));
+    b.setAttribute("role", "menuitemradio");
+    b.setAttribute("aria-checked", i === settings.taskIndex);
+    return b;
+  }), item(tx.newTask, newTask, { className: "apart", disabled: full }), item(tx.rename, renameTask), item(tx.remove, deleteTask, { disabled: empty }));
+  const at = $("taskName").getBoundingClientRect();
+  $("taskMenu").style.top = `${Math.max(8, Math.min(at.bottom + 4, innerHeight - $("taskMenu").offsetHeight - 8))}px`;
+  $("taskMenu").style.left = `${at.left}px`;
+  $("taskMenu").querySelector('[aria-checked="true"]').focus();
+}
+
 // ---- Changing the list -------------------------------------------------------
 
 function remember(text) {
-  const { steps, limitOn, limit } = task();
-  undo = { text, before: { steps: JSON.parse(JSON.stringify(steps)), limitOn, limit } };
-}
-
-function undoSteps() {
-  Object.assign(task(), undo.before);
-  undo = null;
-  closeStep();
-  saveSoon();
-  render();
+  const { limitOn, limit } = task(), steps = JSON.parse(JSON.stringify(task().steps));
+  undo = { text, back: () => {
+    Object.assign(task(), { steps, limitOn, limit });
+    undo = null;
+    closeStep();
+    saveSoon();
+    render();
+  } };
 }
 
 function describe() {
@@ -91,9 +198,9 @@ function describe() {
   notice = null;
   if (steps.length) {
     closeStep();
-    remember("");
-    undo.text = fill(t().made, steps.length);
-    if (!undo.before.steps.length) undo.before = null; // nothing to go back to
+    const first = !task().steps.length;
+    remember(fill(t().made, steps.length));
+    if (first) undo.back = null; // nothing to go back to
     Object.assign(task(), { steps: steps.slice(0, MAX_STEPS), limitOn: repeat !== 0, limit: repeat || 1 });
     const clash = !isAndroid && taskClash();
     if (clash) notice = fill(t().clash, hotkeyLabel(clash));
@@ -381,6 +488,7 @@ function renderTask() {
   const tx = t();
   $("prompt").placeholder = tx.describe;
   if (document.activeElement !== $("prompt")) $("prompt").value = task().prompt;
+  $("taskName").firstElementChild.textContent = taskName(settings.taskIndex);
   $("hint").textContent = missed.length ? fill(tx.missed, missed.join(" / ")) : tx.local;
   $("hint").title = missed.length ? missed.join("\n") : "";
   $("hint").classList.toggle("warn", missed.length > 0);
@@ -398,7 +506,9 @@ function renderTask() {
 }
 
 function renderRunningStep() {
-  const at = statuses[KINDS.indexOf("task")]?.running ? recorder.taskStep : -1;
+  if (taskRuns()) oldError = false;
+  $("taskName").disabled = taskRuns();
+  const at = taskRuns() ? recorder.taskStep : -1;
   [...$("steps").children].forEach((row, i) => {
     if (row.classList.contains("now") === (i === at)) return;
     row.classList.toggle("now", i === at);
@@ -408,8 +518,8 @@ function renderRunningStep() {
 
 /** What the line above the buttons says: [text, is a warning, button text, its action]. */
 function taskNote() {
-  if (undo) return undo.before ? [undo.text, false, t().undo, undoSteps] : [undo.text, false];
-  if (recorder.taskError) return [fill(t().notOpened, recorder.taskError), true];
+  if (undo) return undo.back ? [undo.text, false, t().undo, undo.back] : [undo.text, false];
+  if (recorder.taskError && !oldError) return [fill(t().notOpened, recorder.taskError), true];
   return null;
 }
 
@@ -462,5 +572,12 @@ function bindTask() {
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#addStep, #stepMenu")) toggleStepMenu(false);
   });
+  $("taskName").addEventListener("click", () => toggleTaskMenu($("taskMenu").hidden));
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest("#taskName, #taskMenu")) toggleTaskMenu(false);
+  });
+  menuKeys($("taskMenu"), () => { toggleTaskMenu(false); $("taskName").focus(); });
+  $("rename").addEventListener("blur", () => endRename(true));
+  $("rename").addEventListener("keydown", (e) => { if (e.key === "Escape") endRename(false); });
   menuKeys($("stepMenu"), () => { toggleStepMenu(false); $("addStep").focus(); });
 }

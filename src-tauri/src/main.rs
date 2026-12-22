@@ -33,12 +33,33 @@ struct Settings {
     key: MacroConfig,
     record: MacroConfig,
     task: MacroConfig,
+    /// All tasks the user saved. The page copies the chosen one to `task`.
+    tasks: Vec<SavedTask>,
+    task_index: usize,
     /// Starts and stops recording; `record.hotkey` plays it.
     record_hotkey: String,
     /// Download new versions without asking. Installing always waits for the user.
     auto_update: bool,
     /// The version that ran last, to notice an update.
     version: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct SavedTask {
+    /// Empty until the user names it.
+    name: String,
+    prompt: String,
+    steps: Vec<task::Step>,
+    limit_on: bool,
+    limit: u32,
+}
+
+impl Default for SavedTask {
+    fn default() -> Self {
+        let MacroConfig { prompt, steps, limit_on, limit, .. } = MacroConfig::task();
+        Self { name: String::new(), prompt, steps, limit_on, limit }
+    }
 }
 
 impl Default for Settings {
@@ -52,6 +73,8 @@ impl Default for Settings {
             key: with("F8"),
             record: with("F9"),
             task: MacroConfig::task(),
+            tasks: vec![],
+            task_index: 0,
             record_hotkey: "F10".into(),
             auto_update: true,
             version: String::new(),
@@ -661,7 +684,9 @@ mod tests {
     #[test]
     fn settings_from_before_tasks_load() {
         let mut old = serde_json::to_value(Settings::default()).unwrap();
-        old.as_object_mut().unwrap().remove("task");
+        for name in ["task", "tasks", "taskIndex"] {
+            old.as_object_mut().unwrap().remove(name);
+        }
         old["left"].as_object_mut().unwrap().remove("steps");
         old["left"].as_object_mut().unwrap().remove("prompt");
         old["left"]["millis"] = 7.into();
@@ -675,5 +700,21 @@ mod tests {
         settings.right.hotkey = "F4".into();
         settings.free_task_shortcut();
         assert_eq!(settings.task.hotkey, "F3");
+    }
+
+    #[test]
+    fn saved_tasks_survive() {
+        let mut json = serde_json::to_value(Settings::default()).unwrap();
+        json["taskIndex"] = 1.into();
+        json["tasks"] = serde_json::json!([
+            { "name": "Farm", "prompt": "press W", "steps": [{ "do": "wait", "ms": 5 }], "limitOn": false, "limit": 3 },
+            {},
+        ]);
+        let settings: Settings = serde_json::from_value(json).unwrap();
+        assert_eq!(settings.tasks[1], SavedTask::default());
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!((&saved["tasks"][0]["name"], &saved["taskIndex"]), (&"Farm".into(), &1.into()));
+        assert_eq!(saved["tasks"][0]["steps"][0]["ms"], 5);
+        assert_eq!((&saved["tasks"][0]["limitOn"], &saved["tasks"][1]["limitOn"]), (&false.into(), &true.into()));
     }
 }

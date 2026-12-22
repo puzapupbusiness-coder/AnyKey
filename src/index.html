@@ -48,6 +48,10 @@
     </section>
 
     <section class="describe only-task">
+      <div class="name">
+        <button id="taskName" type="button" aria-haspopup="menu" aria-expanded="false"><span></span><svg viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3"/></svg></button>
+        <input id="rename" maxlength="60" spellcheck="false" hidden>
+      </div>
       <textarea id="prompt" rows="3" maxlength="4000" spellcheck="false"></textarea>
       <div>
         <p id="hint" role="status"></p>
@@ -150,6 +154,8 @@
     <button id="setupOpen" class="big primary" type="button" data-t="setupOpen"></button>
     <p data-t="setupBlocked"></p>
   </dialog>
+
+  <div id="taskMenu" class="menu" role="menu" hidden></div>
 
   <footer>
     <button id="stop" class="big" type="button"></button>

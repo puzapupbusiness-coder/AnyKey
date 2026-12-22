@@ -13,7 +13,7 @@ const SPEEDS = [0.5, 1, 2, 5];
 const KEYS_OK = /^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Arrow(Up|Down|Left|Right)|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Backquote|Backslash|IntlBackslash|Comma|Period|Slash|Escape|Backspace|Tab|Enter|Space|Home|End|PageUp|PageDown|Delete)$/;
 const NAMES = { Space: "Space", Escape: "Esc", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Backspace: "⌫" };
 
-let settings, kind = "left", statuses = [], recorder = {}, permitted = true, notice = null, listening = null, picking = 0;
+let settings, kind = "left", statuses = [], recorder = {}, permitted = true, notice = null, noteAction = null, listening = null, picking = 0;
 const t = () => (isAndroid ? { ...LANGUAGES[settings.lang], ...LANGUAGES[settings.lang].android } : LANGUAGES[settings.lang]);
 const fill = (text, value) => text.replace("{0}", value);
 const cfg = () => settings[kind];
@@ -23,6 +23,7 @@ const shortcuts = () => [...KINDS.map((k) => [k, settings[k].hotkey]), ["recordH
 let saveTimer;
 function save() {
   clearTimeout(saveTimer);
+  keepTask();
   return invoke("save_settings", { settings });
 }
 function saveSoon() {
@@ -138,6 +139,7 @@ function renderStatus() {
   else if (["left", "right"].includes(kind) && cfg().fixedOn && !s.running && !s.count) text = tx.dragDot;
   else if (s.count) text = fill(tx.done, s.count.toLocaleString(settings.lang));
   if (!permitted && !picking) [button, action] = [tx.allow, () => invoke("has_permission", { ask: true })];
+  noteAction = action; // the text can stay the same while the action changes
   if (note.dataset.text === text + button) return;
   note.dataset.text = text + button;
   note.textContent = text;
@@ -146,7 +148,7 @@ function renderStatus() {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = button;
-    b.addEventListener("click", action);
+    b.addEventListener("click", () => noteAction());
     note.append(" ", b);
   }
 }
@@ -501,6 +503,7 @@ async function refresh() {
 (async () => {
   settings = await invoke("get_settings");
   if (!LANGUAGES[settings.lang]) settings.lang = "en";
+  loadTasks();
   bind();
   await refreshUpdate();
   render();
