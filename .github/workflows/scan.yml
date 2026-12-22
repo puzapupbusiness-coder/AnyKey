@@ -1,0 +1,30 @@
+name: Scan
+on:
+  push:
+    branches: [scan]
+permissions:
+  contents: read
+jobs:
+  defender:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          Set-Service WinDefend -StartupType Manual -ErrorAction Continue
+          Start-Service WinDefend -ErrorAction Continue
+          Remove-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-MpPreference | Select-Object -ExpandProperty ExclusionPath -ErrorAction SilentlyContinue | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -PUAProtection Enabled -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High -ErrorAction Continue
+          $mp = (Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe","C:\Program Files\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
+          & $mp -SignatureUpdate
+          & $mp -ValidateMapsConnection
+          Get-MpComputerStatus | Format-List AMRunningMode,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion,AMEngineVersion
+          mkdir C:\scan | Out-Null; cd C:\scan
+          foreach ($v in "v1.1.0","v1.2.0") { foreach ($f in "Setup","Portable") {
+            Invoke-WebRequest "https://github.com/puzapupbusiness-coder/AnyKey/releases/download/$v/AnyKey-Windows-$f.exe" -OutFile "$v-$f.exe" } }
+          Set-Content eicar.txt ('X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-' + 'STANDARD-ANTIVIRUS-TEST-FILE!$H+H*') -NoNewline -ErrorAction Continue
+          Get-ChildItem C:\scan | Format-Table Name,Length
+          foreach ($f in Get-ChildItem C:\scan) { "== $($f.Name)"; & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation }
+          Get-MpThreatDetection | Format-List ThreatID,Resources
+          Get-MpThreat | Format-List ThreatName,SeverityID,CategoryID,Resources
+          exit 0
