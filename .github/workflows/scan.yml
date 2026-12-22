@@ -6,25 +6,33 @@ permissions:
   contents: read
 jobs:
   defender:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+        file: [Setup, Portable]
     steps:
-      - shell: pwsh
+      - shell: powershell
         run: |
-          Set-Service WinDefend -StartupType Manual -ErrorAction Continue
-          Start-Service WinDefend -ErrorAction Continue
-          Remove-Item "HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender" -Recurse -Force -ErrorAction SilentlyContinue
-          Get-MpPreference | Select-Object -ExpandProperty ExclusionPath -ErrorAction SilentlyContinue | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
-          Set-MpPreference -PUAProtection Enabled -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High -ErrorAction Continue
-          $mp = (Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe","C:\Program Files\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1).FullName
-          & $mp -SignatureUpdate
-          & $mp -ValidateMapsConnection
-          Get-MpComputerStatus | Format-List AMRunningMode,AntivirusEnabled,RealTimeProtectionEnabled,AntivirusSignatureVersion,AMEngineVersion
-          mkdir C:\scan | Out-Null; cd C:\scan
-          foreach ($v in "v1.1.0","v1.2.0") { foreach ($f in "Setup","Portable") {
-            Invoke-WebRequest "https://github.com/puzapupbusiness-coder/AnyKey/releases/download/$v/AnyKey-Windows-$f.exe" -OutFile "$v-$f.exe" } }
-          Set-Content eicar.txt ('X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-' + 'STANDARD-ANTIVIRUS-TEST-FILE!$H+H*') -NoNewline -ErrorAction Continue
-          Get-ChildItem C:\scan | Format-Table Name,Length
-          foreach ($f in Get-ChildItem C:\scan) { "== $($f.Name)"; & $mp -Scan -ScanType 3 -File $f.FullName -DisableRemediation }
-          Get-MpThreatDetection | Format-List ThreatID,Resources
-          Get-MpThreat | Format-List ThreatName,SeverityID,CategoryID,Resources
+          $ErrorActionPreference = "Continue"
+          $mp = (Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe","C:\Program Files\Windows Defender\MpCmdRun.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).FullName
+          & $mp -SignatureUpdate | Select-Object -Last 1
+          (Get-MpPreference).ExclusionPath | Where-Object { $_ } | ForEach-Object { Remove-MpPreference -ExclusionPath $_ }
+          Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -PUAProtection Enabled -MAPSReporting Advanced -SubmitSamplesConsent NeverSend -CloudBlockLevel High
+          Start-Sleep 5
+          Get-MpComputerStatus | Format-List AMRunningMode,RealTimeProtectionEnabled,BehaviorMonitorEnabled,IoavProtectionEnabled,AntivirusSignatureVersion
+          $dir = "$HOME\Downloads"; mkdir $dir -Force | Out-Null; $exe = "$dir\AnyKey-Windows-${{ matrix.file }}.exe"
+          Invoke-WebRequest "https://github.com/puzapupbusiness-coder/AnyKey/releases/download/v1.2.0/AnyKey-Windows-${{ matrix.file }}.exe" -OutFile $exe -UseBasicParsing
+          Set-Content $exe -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/"
+          if ("${{ matrix.file }}" -eq "Setup") {
+            $p = Start-Process $exe "/S" -PassThru -Wait; "setup ended with $($p.ExitCode)"
+            $app = Get-ChildItem "$env:LOCALAPPDATA\AnyKey","$env:ProgramFiles\AnyKey" -Filter *.exe -ErrorAction SilentlyContinue | Where-Object Name -ne uninstall.exe | Select-Object -First 1 -ExpandProperty FullName
+          } else { $app = $exe }
+          "app: $app"
+          $p = Start-Process $app -PassThru
+          foreach ($i in 1..6) { Start-Sleep 10; "after $($i*10) s: running=$(-not $p.HasExited) file=$(Test-Path $app)" }
+          Get-Process | Where-Object Name -match "anykey|powershell|curl" | Format-Table Name,Id
+          "Threats:"; Get-MpThreat | Format-List ThreatName,CategoryID,Resources
+          Get-WinEvent -LogName "Microsoft-Windows-Windows Defender/Operational" -MaxEvents 60 | Where-Object { $_.Id -in 1006,1007,1008,1015,1116,1117,1118,1119,1121,1160 } | Format-List Id,Message
           exit 0
