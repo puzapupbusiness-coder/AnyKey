@@ -27,6 +27,8 @@ class Bubble extends View {
     private boolean busy;
     private float downX, downY, startX, startY;
     private boolean dragging;
+    /** This touch already stopped a macro. */
+    private boolean used;
 
     Bubble(MacroService service) {
         super(service);
@@ -98,6 +100,8 @@ class Bubble extends View {
                 startX = layout.x;
                 startY = layout.y;
                 dragging = false;
+                // Not only at the end of the touch: the next gesture of the macro would cancel it.
+                used = service.stopMacro();
                 return true;
             case MotionEvent.ACTION_MOVE:
                 dragging |= Math.hypot(x - downX, y - downY) > ViewConfiguration.get(service).getScaledTouchSlop();
@@ -109,7 +113,7 @@ class Bubble extends View {
                 return true;
             case MotionEvent.ACTION_UP:
                 if (dragging) rest();
-                else service.bubbleTapped();
+                else if (!used) service.bubbleTapped();
                 return true;
             default:
                 return true;

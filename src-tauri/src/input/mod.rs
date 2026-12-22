@@ -18,9 +18,20 @@ pub use platform::{has_permission, listen, raise_thread_priority, set_recording,
 #[cfg(target_os = "macos")]
 pub use platform::move_to_trash;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Button {
+    #[default]
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Direction {
+    #[default]
+    Up,
+    Down,
     Left,
     Right,
 }
@@ -32,6 +43,10 @@ pub trait Input: Send + Sync {
     /// `at`: where the mouse was just moved to; otherwise it stays where it is.
     fn button(&self, button: Button, down: bool, nth: u8, at: Option<(i32, i32)>);
     fn key(&self, key: KeyCode, down: bool);
+    /// Types a short text without line breaks, whatever the keyboard layout is.
+    fn text(&self, text: &str);
+    /// Turns the mouse wheel by one notch.
+    fn scroll(&self, direction: Direction);
 }
 
 /// Something the user did. Events sent by this app are left out.

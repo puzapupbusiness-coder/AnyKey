@@ -214,12 +214,17 @@ public class MacroService extends AccessibilityService {
         for (Target target : targets) target.setLocked(busy());
     }
 
+    /** Stops the running macro. Returns false if there is none. */
+    boolean stopMacro() {
+        if (recorder != null || engine.kind == null) return false;
+        engine.stop();
+        return true;
+    }
+
     void bubbleTapped() {
         if (recorder != null) {
             stopRecording();
             openPanel();
-        } else if (engine.kind != null) {
-            engine.stop();
         } else {
             openPanel();
         }
@@ -256,20 +261,24 @@ public class MacroService extends AccessibilityService {
 
     private void start(String kind) {
         if (recorder != null || engine.kind != null) return;
-        closePanel();
         JSONObject config = Store.macro(this, kind);
-        if (kind.equals("record")) engine.play(recording, config);
+        if (kind.equals("task") && !Engine.hasSteps(config)) return;
+        closePanel();
+        if (kind.equals("task")) engine.task(config, 120);
+        else if (kind.equals("record")) engine.play(recording, config);
         else engine.tap(kind, config, config.optInt("x"), config.optInt("y"), 120);
     }
 
     private JSONObject status() throws JSONException {
         JSONArray macros = new JSONArray();
-        for (String kind : new String[] {"left", "right", "key", "record"}) {
+        for (String kind : new String[] {"left", "right", "key", "record", "task"}) {
             boolean active = kind.equals(engine.kind);
             macros.put(new JSONObject().put("running", active).put("count", kind.equals(engine.last) ? engine.count : 0));
         }
         return new JSONObject().put("macros", macros).put("recording", recorder != null)
-                .put("length", recording.length).put("presses", recording.touches());
+                .put("length", recording.length).put("presses", recording.touches())
+                .put("taskStep", engine.taskStep)
+                .put("taskError", engine.taskError == null ? JSONObject.NULL : engine.taskError);
     }
 
     // ---- Recording -----------------------------------------------------------------

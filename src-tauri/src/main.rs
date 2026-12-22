@@ -4,7 +4,9 @@ mod dots;
 mod engine;
 mod input;
 mod keys;
+mod open;
 mod recorder;
+mod task;
 mod update;
 
 use engine::{Engine, Kind, MacroConfig, Status, KINDS};
@@ -30,6 +32,7 @@ struct Settings {
     right: MacroConfig,
     key: MacroConfig,
     record: MacroConfig,
+    task: MacroConfig,
     /// Starts and stops recording; `record.hotkey` plays it.
     record_hotkey: String,
     /// Download new versions without asking. Installing always waits for the user.
@@ -48,6 +51,7 @@ impl Default for Settings {
             right: with("F7"),
             key: with("F8"),
             record: with("F9"),
+            task: MacroConfig::task(),
             record_hotkey: "F10".into(),
             auto_update: true,
             version: String::new(),
@@ -62,6 +66,7 @@ impl Settings {
             Kind::Right => &self.right,
             Kind::Key => &self.key,
             Kind::Record => &self.record,
+            Kind::Task => &self.task,
         }
     }
 
@@ -75,6 +80,18 @@ impl Settings {
             .into_iter()
             .chain([(self.record_hotkey.clone(), Shortcut::Record)])
             .collect()
+    }
+
+    /// Tasks came with 1.2.0. If the user already uses their shortcut for something else, take a free one.
+    fn free_task_shortcut(&mut self) {
+        let used = [&self.left, &self.right, &self.key, &self.record].map(|c| &c.hotkey);
+        let free = |key: &&str| !used.iter().any(|u| u == key) && self.record_hotkey != *key && self.key.key_code != *key;
+        let own = self.task.hotkey.clone();
+        if !free(&own.as_str()) {
+            if let Some(key) = ["F4", "F3", "F5", "F11", "F12", "F2", "F1"].iter().find(|k| free(k)) {
+                self.task.hotkey = key.to_string();
+            }
+        }
     }
 }
 
@@ -128,6 +145,8 @@ impl App {
         let config = self.settings.lock().unwrap().of(kind).clone();
         if kind == Kind::Record {
             self.engine.play(self.recording.lock().unwrap().clone(), config);
+        } else if kind == Kind::Task {
+            self.engine.start_task(config, Duration::from_millis(60)); // targets must not catch clicks
         } else {
             // Give the target a moment to let clicks through.
             let delay = if config.fixed_on && kind != Kind::Key { 60 } else { 0 };
@@ -381,12 +400,17 @@ fn record(app: State<App>, on: bool) {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct FullStatus {
-    macros: [Status; 4],
+    macros: [Status; KINDS.len()],
     recording: bool,
     /// Length and number of presses of the recording, live while recording.
     length: u64,
     presses: usize,
+    /// The step that runs now, or -1.
+    task_step: i64,
+    /// What the last task could not open.
+    task_error: Option<String>,
 }
 
 #[tauri::command]
@@ -399,7 +423,14 @@ fn status(handle: AppHandle, app: State<App>) -> FullStatus {
         let saved = app.recording.lock().unwrap();
         (saved.length / 1000, saved.presses())
     });
-    FullStatus { macros: KINDS.map(|k| app.engine.status(k)), recording: live.is_some(), length, presses }
+    FullStatus {
+        macros: KINDS.map(|k| app.engine.status(k)),
+        recording: live.is_some(),
+        length,
+        presses,
+        task_step: app.engine.task_step(),
+        task_error: app.engine.task_error(),
+    }
 }
 
 #[tauri::command]
@@ -554,6 +585,7 @@ fn main() {
             let dir = app.path().app_config_dir()?;
             fs::create_dir_all(&dir)?;
             let mut settings: Settings = load(dir.join("settings.json"));
+            settings.free_task_shortcut();
             let updated = settings.version != update::VERSION;
             update::after_start(updated);
             if updated {
@@ -620,4 +652,28 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(40));
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_from_before_tasks_load() {
+        let mut old = serde_json::to_value(Settings::default()).unwrap();
+        old.as_object_mut().unwrap().remove("task");
+        old["left"].as_object_mut().unwrap().remove("steps");
+        old["left"].as_object_mut().unwrap().remove("prompt");
+        old["left"]["millis"] = 7.into();
+        let mut settings: Settings = serde_json::from_value(old).unwrap();
+        assert_eq!(settings.left.millis, 7);
+        assert_eq!(settings.task, MacroConfig::task());
+        assert_eq!((settings.task.hotkey.as_str(), settings.task.limit_on, settings.task.limit), ("F4", true, 1));
+
+        settings.free_task_shortcut();
+        assert_eq!(settings.task.hotkey, "F4");
+        settings.right.hotkey = "F4".into();
+        settings.free_task_shortcut();
+        assert_eq!(settings.task.hotkey, "F3");
+    }
 }

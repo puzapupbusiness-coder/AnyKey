@@ -29,7 +29,7 @@ adb shell dumpsys input | grep -A12 RecentQueue | grep -q "deviceId=-1.*TOUCHSCR
 bubble           # stops
 bubble           # opens the panel
 shot 5-count
-tap 258 58       # Record
+tap 193 58       # Record, the third of four tabs
 tap 158 160      # Start recording
 adb shell input swipe 300 900 700 1300 400
 sleep 1.5
@@ -42,9 +42,37 @@ shot 8-playing 3
 bubble
 bubble
 shot 9-played
+
+# A task, saved before the start so that the panel shows it.
+adb root > /dev/null
+sleep 3
+adb wait-for-device
+F=/data/data/$ID/files/settings.json
+adb shell am force-stop "$ID"
+cat > task.json <<'J'
+{"lang":"en","task":{"limitOn":true,"limit":2,"prompt":"open Settings, scroll and long press","steps":[
+{"do":"open","target":"settings"},{"do":"wait","ms":2500},{"do":"swipe","dir":"up"},{"do":"wait","ms":500},
+{"do":"key","keys":["KeyW"]},{"do":"swipe","dir":"down"},{"do":"wait","ms":1500}]}}
+J
+adb push task.json "$F" > /dev/null
+adb shell "chown \$(stat -c %u:%g /data/data/$ID) $F; restorecon $F"
+adb shell settings put secure enabled_accessibility_services '""'
+adb shell settings put secure enabled_accessibility_services "$ID/$ID.MacroService"
+adb shell settings put secure accessibility_enabled 1
+sleep 5
+tap 264 58       # Task, the last tab
+shot 10-task
+adb logcat -c
+tap 210 -33      # Start
+shot 11-task-running 3
+adb shell dumpsys window | grep mCurrentFocus | grep -q com.android.settings || fail "the task did not open Settings"
+sleep 14
+adb logcat -d -s AnyKey | grep -q "task: 2 rounds" || fail "the task did not finish"
+bubble
+shot 12-task-done
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
-shot 10-landscape 3
+shot 13-landscape 3
 adb logcat -d -b crash | grep -q "$ID" && fail "the app crashed"
 
 echo "AnyKey log:"; adb logcat -d | grep -iE "anykey" | tail -30

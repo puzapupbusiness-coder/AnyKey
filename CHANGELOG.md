@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- Tasks: describe what to do, such as "open YouTube, press WASD, then wait 3 seconds", and AnyKey turns it into steps. Works in all 10 languages, without an account or internet.
+- Steps can open a site or program, press and hold keys, type, click, scroll and wait. Add, change, move and delete them by hand.
+- Tasks have their own shortcut and repeat limit, and the running step is highlighted.
+- Android: tasks open apps, tap, swipe, type and wait.
+
 ## 1.1.0
 
 First public release.

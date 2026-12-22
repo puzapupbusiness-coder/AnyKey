@@ -1,9 +1,10 @@
 {
   "name": "anykey",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "license": "MIT",
   "scripts": {
+    "test": "node tests/smart.test.js",
     "tauri": "tauri",
     "dev": "tauri dev",
     "build": "tauri build"

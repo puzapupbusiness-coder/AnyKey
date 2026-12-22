@@ -4,12 +4,13 @@ use crate::{
     input::{Button, Input},
     keys,
     recorder::{Action, Recording},
+    task::{Opener, Player, Step},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     sync::{
-        atomic::{AtomicU64, Ordering::SeqCst},
-        Arc,
+        atomic::{AtomicU64, AtomicUsize, Ordering::SeqCst},
+        Arc, Mutex,
     },
     thread,
     time::{Duration, Instant},
@@ -23,9 +24,11 @@ pub enum Kind {
     Key,
     /// Plays the recording.
     Record,
+    /// Runs the steps of a task.
+    Task,
 }
 
-pub const KINDS: [Kind; 4] = [Kind::Left, Kind::Right, Kind::Key, Kind::Record];
+pub const KINDS: [Kind; 5] = [Kind::Left, Kind::Right, Kind::Key, Kind::Record, Kind::Task];
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -49,6 +52,10 @@ pub struct MacroConfig {
     pub speed: f64,
     /// Also play back mouse movement; recordings only.
     pub moves: bool,
+    /// What the user wrote; tasks only.
+    pub prompt: String,
+    /// Tasks only.
+    pub steps: Vec<Step>,
 }
 
 impl Default for MacroConfig {
@@ -71,11 +78,18 @@ impl Default for MacroConfig {
             hotkey: "F6".into(),
             speed: 1.0,
             moves: true,
+            prompt: String::new(),
+            steps: vec![],
         }
     }
 }
 
 impl MacroConfig {
+    /// A new task runs once.
+    pub fn task() -> Self {
+        Self { hotkey: "F4".into(), limit_on: true, limit: 1, ..Default::default() }
+    }
+
     /// Time between two repeats; at least 1 ms.
     pub fn interval(&self) -> Duration {
         let ms = u64::from(self.hours) * 3_600_000
@@ -108,15 +122,30 @@ pub struct Status {
     pub count: u64,
 }
 
+/// How far the task got.
+#[derive(Default)]
+struct Progress {
+    step: AtomicUsize,
+    error: Mutex<Option<String>>,
+}
+
 pub struct Engine {
     input: Arc<dyn Input>,
-    slots: Arc<[Slot; 4]>,
+    open: Arc<Opener>,
+    progress: Arc<Progress>,
+    slots: Arc<[Slot; KINDS.len()]>,
     next_run: AtomicU64,
 }
 
 impl Engine {
     pub fn new(input: Arc<dyn Input>) -> Self {
-        Self { input, slots: Arc::default(), next_run: AtomicU64::new(1) }
+        Self {
+            input,
+            open: Arc::new(crate::open::open),
+            progress: Arc::default(),
+            slots: Arc::default(),
+            next_run: AtomicU64::new(1),
+        }
     }
 
     pub fn cursor(&self) -> (i32, i32) {
@@ -144,6 +173,26 @@ impl Engine {
         self.launch(Kind::Record, move |input, slot, run| {
             run_recording(&recording, &config, input, slot, run);
         });
+    }
+
+    pub fn start_task(&self, config: MacroConfig, delay: Duration) {
+        let (open, progress) = (self.open.clone(), self.progress.clone());
+        self.launch(Kind::Task, move |input, slot, run| {
+            progress.step.store(0, SeqCst);
+            *progress.error.lock().unwrap() = None;
+            thread::sleep(delay);
+            run_task(&config, input, &*open, &progress, slot, run);
+        });
+    }
+
+    /// The step that runs now, or -1.
+    pub fn task_step(&self) -> i64 {
+        if self.status(Kind::Task).running { self.progress.step.load(SeqCst) as i64 } else { -1 }
+    }
+
+    /// What the last task could not open.
+    pub fn task_error(&self) -> Option<String> {
+        self.progress.error.lock().unwrap().clone()
     }
 
     fn launch(&self, kind: Kind, work: impl FnOnce(&dyn Input, &Slot, u64) + Send + 'static) {
@@ -268,6 +317,27 @@ fn run_recording(recording: &Recording, config: &MacroConfig, input: &dyn Input,
     }
 }
 
+fn run_task(config: &MacroConfig, input: &dyn Input, open: &Opener, progress: &Progress, slot: &Slot, run: u64) {
+    let active = || slot.run.load(SeqCst) == run;
+    let player = Player { input, open, active: &active };
+    let mut done = 0u64;
+    while active() && !config.steps.is_empty() {
+        let result = player.run(&config.steps, |step| progress.step.store(step, SeqCst));
+        if !active() {
+            return;
+        }
+        if let Err(target) = result {
+            *progress.error.lock().unwrap() = Some(target);
+            return;
+        }
+        done += 1;
+        slot.count.store(done, SeqCst);
+        if config.limit_on && done >= u64::from(config.limit.max(1)) {
+            return;
+        }
+    }
+}
+
 /// `press`: overrides whether the key or button goes down.
 fn play(action: &Action, press: Option<bool>, moves: bool, input: &dyn Input) {
     match *action {
@@ -287,7 +357,7 @@ fn play(action: &Action, press: Option<bool>, moves: bool, input: &dyn Input) {
 }
 
 /// Reacts to stop quickly even during long waits.
-fn wait_until(time: Instant, active: &dyn Fn() -> bool) {
+pub fn wait_until(time: Instant, active: &dyn Fn() -> bool) {
     while active() {
         let left = time.saturating_duration_since(Instant::now());
         if left.is_zero() {
@@ -311,7 +381,7 @@ fn press(kind: Kind, key: Option<keys::KeyCode>, input: &dyn Input, down: bool, 
     match kind {
         Kind::Left => input.button(Button::Left, down, nth, at),
         Kind::Right => input.button(Button::Right, down, nth, at),
-        Kind::Key | Kind::Record => {
+        Kind::Key | Kind::Record | Kind::Task => {
             if let Some(key) = key {
                 input.key(key, down);
             }
@@ -322,7 +392,7 @@ fn press(kind: Kind, key: Option<keys::KeyCode>, input: &dyn Input, down: bool, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
+    use crate::input::Direction;
 
     #[derive(Default)]
     struct Fake(Mutex<Vec<String>>);
@@ -339,6 +409,12 @@ mod tests {
         }
         fn key(&self, k: keys::KeyCode, down: bool) {
             self.0.lock().unwrap().push(format!("key {} {down}", k.scan));
+        }
+        fn text(&self, text: &str) {
+            self.0.lock().unwrap().push(format!("text {text}"));
+        }
+        fn scroll(&self, direction: Direction) {
+            self.0.lock().unwrap().push(format!("scroll {direction:?}"));
         }
     }
 
@@ -491,5 +567,76 @@ mod tests {
             *fake.0.lock().unwrap(),
             ["key 17 true", "move 3,4", "Left true 1", "Left false 1", "key 17 false"]
         );
+    }
+
+    /// Steps as the page sends them; opening is only noted, and fails for "Nope".
+    fn task(steps: &str) -> (Arc<Fake>, Engine, MacroConfig) {
+        let fake = Arc::new(Fake::default());
+        let log = fake.clone();
+        let open = move |target: &str, _: &dyn Fn() -> bool| {
+            log.0.lock().unwrap().push(format!("open {target}"));
+            if target == "Nope" { Err("not found".into()) } else { Ok(()) }
+        };
+        let engine = Engine { open: Arc::new(open), ..Engine::new(fake.clone()) };
+        (fake, engine, MacroConfig { steps: serde_json::from_str(steps).unwrap(), ..MacroConfig::task() })
+    }
+
+    #[test]
+    fn task_runs_its_steps_in_order() {
+        let (fake, engine, config) = task(
+            r#"[{"do":"open","target":"https://youtube.com"}, {"do":"key","keys":["ControlLeft","KeyC"],"times":2,"gap":5},
+                {"do":"key","keys":[]}, {"do":"type","text":"Şu 😀\nb"}, {"do":"wait","ms":100},
+                {"do":"click","button":"right","at":true,"x":7,"y":9,"times":2,"gap":20}, {"do":"click"}, {"do":"swipe","dir":"up"}]"#,
+        );
+        let start = Instant::now();
+        engine.start_task(config, Duration::ZERO);
+        wait(&engine, Kind::Task);
+        assert!(start.elapsed() >= Duration::from_millis(100 + 7 * 40));
+        assert_eq!((engine.status(Kind::Task).count, engine.task_step()), (1, -1));
+        let log = fake.0.lock().unwrap();
+        let copy = ["key 29 true", "key 46 true", "key 46 false", "key 29 false"];
+        let mut expected = vec!["open https://youtube.com"];
+        expected.extend(copy);
+        expected.extend(copy);
+        expected.extend(["text Şu 😀", "key 28 true", "key 28 false", "text b"]);
+        expected.extend(["move 7,9", "Right true 1", "Right false 1", "move 7,9", "Right true 2", "Right false 2"]);
+        expected.extend(["Left true 1", "Left false 1"]);
+        expected.extend(["scroll Up"; 5]);
+        assert_eq!(*log, expected);
+    }
+
+    #[test]
+    fn task_repeats_until_its_limit() {
+        let (fake, engine, config) = task(r#"[{"do":"key","keys":["KeyW"]}]"#);
+        engine.start_task(MacroConfig { limit: 3, ..config }, Duration::ZERO);
+        wait(&engine, Kind::Task);
+        assert_eq!(engine.status(Kind::Task).count, 3);
+        assert_eq!(fake.0.lock().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn stopping_a_task_releases_everything() {
+        let (fake, engine, config) =
+            task(r#"[{"do":"wait","ms":1}, {"do":"key","keys":["ShiftLeft","KeyW"],"hold":60000}, {"do":"click"}]"#);
+        engine.start_task(config, Duration::ZERO);
+        thread::sleep(Duration::from_millis(150));
+        assert_eq!(engine.task_step(), 1);
+        engine.stop_all();
+        thread::sleep(Duration::from_millis(100));
+        assert_eq!(*fake.0.lock().unwrap(), ["key 42 true", "key 17 true", "key 17 false", "key 42 false"]);
+    }
+
+    #[test]
+    fn task_stops_when_it_cannot_open_something() {
+        let (fake, engine, config) = task(r#"[{"do":"open","target":"Nope"}, {"do":"click"}]"#);
+        engine.start_task(MacroConfig { limit_on: false, ..config.clone() }, Duration::ZERO);
+        wait(&engine, Kind::Task);
+        assert_eq!(engine.task_error().as_deref(), Some("Nope"));
+        assert_eq!(engine.status(Kind::Task).count, 0);
+        assert_eq!(*fake.0.lock().unwrap(), ["open Nope"]);
+
+        engine.start_task(MacroConfig { steps: config.steps[1..].to_vec(), ..config }, Duration::ZERO);
+        wait(&engine, Kind::Task);
+        assert_eq!(engine.task_error(), None);
     }
 }

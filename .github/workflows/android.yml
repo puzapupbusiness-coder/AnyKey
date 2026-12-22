@@ -2,8 +2,10 @@ name: Android
 
 on:
   push:
-    branches: [main, android]
-    paths: ["android/**", "src/**", "package.json", ".github/workflows/android.yml"]
+    branches: [main]
+    paths: &paths ["android/**", "src/**", "package.json", ".github/workflows/android.yml"]
+  pull_request:
+    paths: *paths
   workflow_dispatch:
 
 concurrency:

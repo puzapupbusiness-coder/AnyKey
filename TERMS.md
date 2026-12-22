@@ -11,7 +11,7 @@ AnyKey is licensed under [MIT](LICENSE): you can use, change and share it for fr
 
 ## Privacy
 
-- AnyKey has no accounts, ads or tracking. It connects only to GitHub, to look for and download updates. GitHub sees your IP address, as with any website.
+- AnyKey has no accounts, ads or tracking. It connects only to GitHub, to look for and download updates. GitHub sees your IP address, as with any website. Tasks open the sites and searches that you put in them in your browser. The text you write to describe a task stays on your device.
 - The recorder stores the keys you press while recording in a file on your computer. Don't type passwords while recording.
 - Outside of a recording, AnyKey stores nothing you type. It only checks whether a key is one of your shortcuts.
 - Settings and the last recording are stored in `settings.json` and `recording.json` on your computer.

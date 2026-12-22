@@ -12,7 +12,7 @@
     <button id="lang" class="chip" type="button" aria-haspopup="menu" aria-expanded="false">
       <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6M8 1.7c4 3.8 4 8.8 0 12.6M8 1.7c-4 3.8-4 8.8 0 12.6"/></svg><span id="langCode"></span>
     </button>
-    <div id="langMenu" role="menu" hidden></div>
+    <div id="langMenu" class="menu" role="menu" hidden></div>
     <h1 data-tauri-drag-region>AnyKey</h1>
     <div class="winctl">
       <button id="min" type="button" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></button>
@@ -27,6 +27,7 @@
       <button role="tab" data-kind="right"><span data-t="right"></span></button>
       <button role="tab" data-kind="key" class="not-android"><span data-t="key"></span></button>
       <button role="tab" data-kind="record"><span data-t="record"></span></button>
+      <button role="tab" data-kind="task"><span data-t="task"></span></button>
     </div>
 
     <section class="speed">
@@ -46,6 +47,23 @@
       <button id="recButton" class="big" type="button"><i></i><span></span></button>
     </section>
 
+    <section class="describe only-task">
+      <textarea id="prompt" rows="3" maxlength="4000" spellcheck="false"></textarea>
+      <div>
+        <p id="hint" role="status"></p>
+        <button id="convert" class="cap" type="button" data-t="convert"></button>
+      </div>
+    </section>
+
+    <section class="steps only-task">
+      <div class="row">
+        <span data-t="steps"></span>
+        <button id="addStep" class="cap" type="button" aria-haspopup="menu" aria-expanded="false" data-t="addStep"></button>
+      </div>
+      <p id="stepsEmpty" data-t="stepsEmpty"></p>
+      <div id="steps"></div>
+    </section>
+
     <section class="list">
       <div class="row only-key">
         <span data-t="pressKey"></span>
@@ -63,7 +81,7 @@
         <span data-t="moves"></span>
         <input id="moves" type="checkbox" role="switch">
       </label>
-      <div class="row not-record">
+      <div class="row not-record not-task">
         <label for="jitterOn" data-t="jitter"></label>
         <span class="extra">±<input id="jitter" inputmode="numeric" maxlength="5"><small data-t="ms"></small></span>
         <input id="jitterOn" type="checkbox" role="switch">
@@ -88,7 +106,7 @@
       </div>
     </section>
 
-    <section class="list">
+    <section class="list not-task">
       <label class="row not-android">
         <span data-t="onTop"></span>
         <input id="onTop" type="checkbox" role="switch">
@@ -101,6 +119,8 @@
 
     <p id="note" role="status"></p>
   </main>
+
+  <div id="stepMenu" class="menu" role="menu" hidden></div>
 
   <dialog id="sheet" aria-labelledby="sheetTitle">
     <h2 id="sheetTitle" data-t="updates"></h2>
@@ -136,6 +156,8 @@
     <button id="start" class="big primary" type="button"></button>
   </footer>
   <script src="i18n.js"></script>
+  <script src="smart.js"></script>
+  <script src="task.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@
 
 - **Three macros:** left click, right click and a keyboard key. Each has its own speed, options and shortcut, and they can run together.
 - **Recorder:** records your keys, clicks and mouse, and plays them back at 0.5× to 5× speed.
+- **Tasks:** write what to do in your own words, and AnyKey makes a list of steps that you can edit. You can also build the list by hand.
 - **Click target:** drag a marker to any spot on the screen and every click lands there.
 - **Any speed:** hours, minutes, seconds and milliseconds, down to 1 ms.
 - **Double click**, **random offset** and **repeat limit**.
@@ -50,7 +51,7 @@ If SmartScreen appears, choose **More info > Run anyway**.
 ### First launch on Android
 
 1. Open the APK and allow your browser or file manager to install apps.
-2. Open AnyKey, tap **Open Accessibility**, choose AnyKey and turn it on. AnyKey uses this only to tap for you and to show its round button. It can't read your screen.
+2. Open AnyKey, tap **Open Accessibility**, choose AnyKey and turn it on. AnyKey uses this to tap and type for you and to show its round button. It reads only the text field that a task types in, and stores nothing of it.
 3. If Android says "Restricted setting", open the app info of AnyKey, tap **⋮** and choose **Allow restricted settings**. Then try again.
 
 ## Use
@@ -66,6 +67,7 @@ If SmartScreen appears, choose **More info > Run anyway**.
 | Key | <kbd>F8</kbd> |
 | Play the recording | <kbd>F9</kbd> |
 | Record | <kbd>F10</kbd> |
+| Task | <kbd>F4</kbd> |
 
 While AnyKey is open on a Mac, these keys control the macros and not media or Do Not Disturb. Click a shortcut in the app to change it. Any single key works, but you can't type that key while AnyKey is open.
 
@@ -76,6 +78,19 @@ While AnyKey is open on a Mac, these keys control the macros and not media or Do
 3. Press <kbd>F9</kbd> to play it in a loop, and again to stop. A new recording replaces the last one.
 
 Turn **Mouse movement** off to click wherever the mouse is. The mouse wheel is not recorded, and games that lock the mouse to turn the camera may ignore recorded movement.
+
+### Describe a task
+
+1. Open **Task** and write what to do, for example:
+
+   > Open YouTube, press WASD, then wait 3 seconds and click 640, 360 five times. Repeat 10 times.
+
+2. Click **Make steps** and check the list. Click a step to change, move or delete it, or choose **Add step** to add one yourself.
+3. Press <kbd>F4</kbd> to run it, and again to stop.
+
+Separate the steps with commas or "then", and put text to type in quotes if it contains a comma. AnyKey recognizes commands such as open, press, hold, type, click, scroll, wait, search and repeat in all 10 languages. It works with word lists on your computer, not with an online AI, so it can't answer questions or find buttons on the screen. Parts that it doesn't understand are shown and left out.
+
+After opening something AnyKey waits 3 seconds. Make that step longer if the page or program loads slowly.
 
 ### Options
 
@@ -91,6 +106,7 @@ The interface is the same, but smaller. **−** shrinks it to a round button tha
 
 - **Tap** and **Long press** take the place of the left and right click. Drag the target to where to tap.
 - **Record** repeats the taps and swipes you make, also with several fingers. Each touch reaches the app below when you lift your finger.
+- **Task** opens apps and sites, taps, swipes, types and waits.
 - Only one macro runs at a time, at up to 200 taps per second. Touching the screen interrupts it for a moment.
 - Android doesn't let apps press keys in other apps, so there is no **Key** macro.
 
@@ -115,7 +131,7 @@ npm run dev        # development
 npm run build      # installer
 ```
 
-Tests: `cd src-tauri && cargo test`. For Android: `gradle -p android assembleRelease`. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Tests: `npm test` and `cd src-tauri && cargo test`. For Android: `gradle -p android assembleRelease`. To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License and terms
 

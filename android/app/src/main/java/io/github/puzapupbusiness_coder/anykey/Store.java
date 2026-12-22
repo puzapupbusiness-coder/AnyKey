@@ -54,9 +54,10 @@ final class Store {
 
     static JSONObject idleStatus(Context context) throws JSONException {
         JSONArray macros = new JSONArray();
-        for (int i = 0; i < 4; i++) macros.put(new JSONObject().put("running", false).put("count", 0));
+        for (int i = 0; i < 5; i++) macros.put(new JSONObject().put("running", false).put("count", 0));
         Recording saved = recording(context);
         return new JSONObject().put("macros", macros).put("recording", false)
-                .put("length", saved.length).put("presses", saved.touches());
+                .put("length", saved.length).put("presses", saved.touches())
+                .put("taskStep", -1).put("taskError", JSONObject.NULL);
     }
 }

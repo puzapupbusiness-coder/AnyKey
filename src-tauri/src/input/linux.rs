@@ -1,6 +1,6 @@
 //! X11 (XTEST) support, for development and tests only.
 
-use super::{Button, Event, Input, Listener};
+use super::{Button, Direction, Event, Input, Listener};
 use crate::keys::{self, KeyCode};
 use std::{
     sync::{
@@ -148,5 +148,37 @@ impl Input for System {
 
     fn key(&self, key: KeyCode, down: bool) {
         self.fake(if down { KEY_PRESS_EVENT } else { KEY_RELEASE_EVENT }, keycode(key));
+    }
+
+    /// Letters, digits and spaces of a US keyboard are enough for development.
+    fn text(&self, text: &str) {
+        let shift = keys::lookup("ShiftLeft").unwrap();
+        for c in text.chars() {
+            let code = match c {
+                ' ' => "Space".into(),
+                '0'..='9' => format!("Digit{c}"),
+                _ => format!("Key{}", c.to_ascii_uppercase()),
+            };
+            let Some(key) = keys::lookup(&code) else { continue };
+            if c.is_ascii_uppercase() {
+                self.key(shift, true);
+            }
+            self.key(key, true);
+            self.key(key, false);
+            if c.is_ascii_uppercase() {
+                self.key(shift, false);
+            }
+        }
+    }
+
+    fn scroll(&self, direction: Direction) {
+        let button = match direction {
+            Direction::Up => 4,
+            Direction::Down => 5,
+            Direction::Left => 6,
+            Direction::Right => 7,
+        };
+        self.fake(BUTTON_PRESS_EVENT, button);
+        self.fake(BUTTON_RELEASE_EVENT, button);
     }
 }

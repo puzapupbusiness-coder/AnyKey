@@ -1,4 +1,4 @@
-use super::{Button, Event, Input, KeyPress, Listener};
+use super::{Button, Direction, Event, Input, KeyPress, Listener};
 use crate::keys::{self, KeyCode};
 use std::{
     ffi::{c_char, c_void},
@@ -56,6 +56,8 @@ extern "C" {
     fn CGEventGetLocation(event: Ref) -> Point;
     fn CGEventCreateMouseEvent(source: Ref, kind: u32, at: Point, button: u32) -> Ref;
     fn CGEventCreateKeyboardEvent(source: Ref, key: u16, down: bool) -> Ref;
+    fn CGEventCreateScrollWheelEvent2(source: Ref, unit: u32, count: u32, y: i32, x: i32, z: i32) -> Ref;
+    fn CGEventKeyboardSetUnicodeString(event: Ref, length: usize, text: *const u16);
     fn CGEventSetIntegerValueField(event: Ref, field: u32, value: i64);
     fn CGEventGetIntegerValueField(event: Ref, field: u32) -> i64;
     fn CGEventGetFlags(event: Ref) -> u64;
@@ -484,5 +486,40 @@ impl Input for System {
             }
             post(event, self.mark);
         }
+    }
+
+    fn text(&self, text: &str) {
+        // One event takes at most 20 UTF-16 units; characters must stay whole.
+        let mut parts: Vec<Vec<u16>> = vec![vec![]];
+        for c in text.chars() {
+            if parts.last().is_some_and(|p| p.len() + c.len_utf16() > 20) {
+                parts.push(vec![]);
+            }
+            let mut units = [0; 2];
+            parts.last_mut().unwrap().extend_from_slice(c.encode_utf16(&mut units));
+        }
+        for part in parts {
+            for down in [true, false] {
+                unsafe {
+                    let event = CGEventCreateKeyboardEvent(self.source, 0, down);
+                    if !event.is_null() {
+                        CGEventSetFlags(event, 0);
+                        CGEventKeyboardSetUnicodeString(event, part.len(), part.as_ptr());
+                    }
+                    post(event, self.mark);
+                }
+            }
+        }
+    }
+
+    fn scroll(&self, direction: Direction) {
+        const LINES: u32 = 1; // kCGScrollEventUnitLine
+        let (x, y) = match direction {
+            Direction::Up => (0, 3),
+            Direction::Down => (0, -3),
+            Direction::Left => (3, 0),
+            Direction::Right => (-3, 0),
+        };
+        post(unsafe { CGEventCreateScrollWheelEvent2(self.source, LINES, 2, y, x, 0) }, self.mark);
     }
 }

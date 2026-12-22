@@ -1,4 +1,4 @@
-use super::{Button, Event, Input, Listener};
+use super::{Button, Direction, Event, Input, Listener};
 use crate::keys::{self, KeyCode};
 use std::{
     ptr::null_mut,
@@ -177,6 +177,34 @@ impl Input for System {
             r#type: INPUT_KEYBOARD,
             Anonymous: INPUT_0 {
                 ki: KEYBDINPUT { wVk: 0, wScan: key.scan & 0xFF, dwFlags: flags, time: 0, dwExtraInfo: self.mark },
+            },
+        });
+    }
+
+    fn text(&self, text: &str) {
+        for unit in text.encode_utf16() {
+            for flags in [KEYEVENTF_UNICODE, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP] {
+                send(INPUT {
+                    r#type: INPUT_KEYBOARD,
+                    Anonymous: INPUT_0 {
+                        ki: KEYBDINPUT { wVk: 0, wScan: unit, dwFlags: flags, time: 0, dwExtraInfo: self.mark },
+                    },
+                });
+            }
+        }
+    }
+
+    fn scroll(&self, direction: Direction) {
+        let (flags, turn) = match direction {
+            Direction::Up => (MOUSEEVENTF_WHEEL, 120),
+            Direction::Down => (MOUSEEVENTF_WHEEL, -120),
+            Direction::Left => (MOUSEEVENTF_HWHEEL, -120),
+            Direction::Right => (MOUSEEVENTF_HWHEEL, 120),
+        };
+        send(INPUT {
+            r#type: INPUT_MOUSE,
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT { dx: 0, dy: 0, mouseData: turn as _, dwFlags: flags, time: 0, dwExtraInfo: self.mark },
             },
         });
     }

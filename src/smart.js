@@ -14,9 +14,9 @@ const Smart = (() => {
     open: "=open launch =visit goto =go =aç =açın =açıp =git =gir =girin =başlat çalıştır öffne =starte =gehe ouvre ouvrir =lance =va =abre abrir =entra =apri avvia =vai =abra acess откр запус зайд 開く 開いて 開け 起動 打开 启动 访问",
     wait: "wait =pause =sleep =bekle bekleyin =dur wart attend espera espere aguard aspett attesa подожд ждать жди 待つ 待って 待機 等待 等",
     hold: "hold =keep =down tut =basılı =tutun =halte halten gedrückt mainten =maintiens mantén manten tieni segur mantenha удерж зажм 長押し 押し続け 按住 长按",
-    press: "press push =hit =tap =bas =basın =basıp =tuşla drück =taste appuie appuy press puls presion premi =aperte =tecle нажм нажат 押す 押して 押し 按",
+    press: "press push =hit =bas =basın =basıp =tuşla drück =taste appuie appuy press puls presion premi =aperte =tecle нажм нажат 押す 押して 押し 按",
     type: "=type =write =tape =yaz =yazın =yazıp schreib =tippe écri escrib scriv digit напис напиш введ напечат 入力 书写 输入 写",
-    click: "click tıkla =tık dokun klick clic cliqu clique cliq clicca toca toque tocca touche клик щёлк щелк косни クリック タップ 点击 单击 双击 点按",
+    click: "click =tap =taps =tapping =tipp tıkla =tık dokun klick clic cliqu clique cliq clicca toca toque tocca =toucher =touchez клик щёлк щелк косни クリック タップ 点击 单击 双击 点按",
     right: "=right sağ rechts =droit =droite derech destr direit прав 右",
     left: "=left sol links gauche izquierd sinistr esquerd лев 左",
     double: "double çift doppel doble doppio dupl двойн дважды ダブル 双击",
@@ -82,10 +82,11 @@ const Smart = (() => {
   function digits(text) {
     const unit = `(?:${UNITS.map((u) => u[2]).join("|")}|${TIMES})`;
     return text.replace(new RegExp(`(^|[^\\p{L}])(${Object.keys(NUMBERS).join("|")})(\\s*)(?=(?:\\p{L}{2}|[秒分回次]))(?=${unit}(?:[^\\p{L}]|$))`, "giu"), (_, before, word, space) => `${before}${NUMBERS[word.toLowerCase()]}${space || " "}`)
-      .replace(/(^|\s)(twice|zweimal|дважды)(?=\s|$)/giu, "$12 x").replace(/(^|\s)(once|einmal)(?=\s|$)/giu, "$11 x")
+      .replace(/(^|\s)(twice|zweimal|дважды)(?=[\s,.;]|$)/giu, "$12 x").replace(/(^|\s)(once|einmal)(?=[\s,.;]|$)/giu, "$11 x")
       .replace(/(\d+)\s*(saniye|dakika)\s+(buçuk)/giu, "$1.5 $2").replace(/(\d+)\s+buçuk\s*(?=saniye|dakika)/giu, "$1.5 ");
   }
 
+  const OPENING = 3000;
   const VERBS = ["open", "wait", "hold", "press", "type", "click", "swipe", "search", "repeat"];
   function clause(raw, quotes, joined = raw) {
     const text = raw.trim(), words = lower(text).split(/\s+/).map((w) => w.replace(/^[("]+|[)"!?:]+$/g, "")).filter(Boolean).map(strip);
@@ -208,6 +209,13 @@ const Smart = (() => {
     return Object.keys(SITES).find((s) => n === s || (n.startsWith(s) && /^(['’]?(yi|yı|yu|yü|i|ı|u|ü|a|e|ya|ye|da|de|dan|den|com|\.com))$/.test(n.slice(s.length))));
   };
 
+  /** "youtube" and "example.com" as full addresses; anything else is the name of an app. */
+  function address(target) {
+    if (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(target) && !/\.(exe|app|lnk)$/i.test(target)) return `https://${target}`;
+    const known = site(target);
+    return known ? `https://${SITES[known]}` : target;
+  }
+
   const quoted = (c) => {
     const i = c.text.indexOf("\uE000");
     return i < 0 ? null : c.quotes[c.text.charCodeAt(i + 1) - 0xe100];
@@ -256,7 +264,9 @@ const Smart = (() => {
         const words = (quote ?? names(c, "type", true)).replace(/\s+(diye|yazısını|yazısı)$/iu, "").trim();
         if (words) { steps.push({ do: "type", text: words }); continue; }
       }
-      if (is("click") || (is("long") && !is("open"))) {
+      // "tap W" presses a key.
+      const tapped = c.words.some((w) => w === "tap") && keysIn(n.rest, c.text).length > 0;
+      if ((is("click") && !tapped) || (is("long") && !is("open"))) {
         const hold = is("long") ? n.duration || 600 : is("hold") && !n.rate ? n.duration : 0;
         steps.push({ do: "click", button: is("right") ? "right" : "left", hold: Math.round(hold), at: !!n.point, x: n.point?.[0] || 0, y: n.point?.[1] || 0,
           ...(is("double") && !n.times ? { times: 2, gap: 80 } : times()) });
@@ -268,7 +278,7 @@ const Smart = (() => {
         continue;
       }
       const combos = [...waiting, ...keysIn(quote ? n.rest.replace(/\uE000./, ` ${lower(quote)} `) : n.rest, c.text)];
-      const pressing = is("press") || is("hold");
+      const pressing = is("press") || is("hold") || tapped;
       if (pressing && combos.length) {
         waiting = [];
         const { times: count, gap } = times();
@@ -285,10 +295,8 @@ const Smart = (() => {
       }
       if (is("open")) {
         const target = quote ?? names(c, "open");
-        const url = target.match(/^(https?:\/\/\S+|[\w-]+(\.[\w-]+)+(\/\S*)?)$/i);
-        const known = site(target);
-        if (url) steps.push({ do: "open", target: /^https?:/i.test(target) ? target : `https://${target}` });
-        else if (known) steps.push({ do: "open", target: `https://${SITES[known]}`, name: known });
+        const known = site(target), full = address(target);
+        if (full !== target || /^https?:/i.test(target)) steps.push({ do: "open", target: full, name: known });
         else if (target && !["back", "home"].some((v) => matches(lower(target), v))) steps.push({ do: "open", target });
         else unknown.push(c.text);
         continue;
@@ -307,8 +315,10 @@ const Smart = (() => {
     }
     if (waiting.length) for (const keys of waiting) steps.push({ do: "key", keys, hold: 0, times: 1, gap: 100 });
     for (const step of steps) delete step.name;
+    // A page or program needs a moment to appear; as a step of its own it can be changed.
+    for (let i = steps.length - 2; i >= 0; i--) if (steps[i].do === "open" && steps[i + 1].do !== "wait") steps.splice(i + 1, 0, { do: "wait", ms: OPENING });
     return { steps, unknown, repeat };
   }
-  return { parse, SITES };
+  return { parse, address };
 })();
 if (typeof module === "object") module.exports = Smart;

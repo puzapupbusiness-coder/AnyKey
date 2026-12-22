@@ -8,9 +8,7 @@ const isAndroid = document.documentElement.dataset.os === "android";
 const isMac = !isAndroid && navigator.userAgent.includes("Mac");
 if (!isAndroid) document.documentElement.dataset.os = isMac ? "mac" : "other";
 
-const KINDS = ["left", "right", "key", "record"];
-// The order of the tabs that are visible.
-const TABS = isAndroid ? ["left", "right", "record"] : KINDS;
+const KINDS = ["left", "right", "key", "record", "task"];
 const SPEEDS = [0.5, 1, 2, 5];
 const KEYS_OK = /^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Arrow(Up|Down|Left|Right)|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Backquote|Backslash|IntlBackslash|Comma|Period|Slash|Escape|Backspace|Tab|Enter|Space|Home|End|PageUp|PageDown|Delete)$/;
 const NAMES = { Space: "Space", Escape: "Esc", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Backspace: "⌫" };
@@ -71,6 +69,13 @@ function hotkeyLabel(hotkey) {
   return hotkey.split("+").map((p) => (isMac && mac[p]) || NAMES[p] || p.replace(/^(Key|Digit)/, "").replace("Super", "Win")).join(isMac ? " " : " + ");
 }
 
+/** The tabs are as wide as their text needs. */
+function moveThumb() {
+  const tab = document.querySelector(`[role=tab][data-kind=${kind}]`), thumb = document.querySelector(".thumb");
+  thumb.style.width = `${tab.offsetWidth}px`;
+  thumb.style.transform = `translateX(${tab.offsetLeft}px)`;
+}
+
 function render() {
   const c = cfg(), tx = t();
   document.documentElement.lang = settings.lang;
@@ -80,7 +85,6 @@ function render() {
   $("lang").setAttribute("aria-label", tx.language);
   $("lang").title = tx.language;
   document.querySelectorAll("#langMenu button").forEach((b) => b.setAttribute("aria-checked", b.lang === settings.lang));
-  document.querySelector(".thumb").style.transform = `translateX(${TABS.indexOf(kind) * 100}%)`;
   for (const f of ["hours", "minutes", "seconds", "millis", "jitter", "limit"]) if (document.activeElement !== $(f)) $(f).value = c[f];
   for (const f of ["double", "jitterOn", "limitOn", "fixedOn", "moves"]) $(f).checked = c[f];
   for (const f of ["jitter", "limit", "fixed"]) $(f + "On").parentElement.querySelector(".extra").classList.toggle("off", !c[f + "On"]);
@@ -103,17 +107,19 @@ function render() {
   $("start").textContent = kind === "record" ? tx.play : tx.start;
   $("stop").textContent = tx.stop;
   renderRate();
+  renderTask();
   renderStatus();
 }
 
 function renderStatus() {
   const s = statuses[KINDS.indexOf(kind)] || { running: false, count: 0 };
-  document.querySelectorAll("[data-kind][role=tab]").forEach((b, i) => {
+  document.querySelectorAll("[data-kind][role=tab]").forEach((b) => {
     b.setAttribute("aria-selected", b.dataset.kind === kind);
-    b.classList.toggle("running", !!statuses[i]?.running);
+    b.classList.toggle("running", !!statuses[KINDS.indexOf(b.dataset.kind)]?.running);
   });
+  moveThumb(); // the running dot makes a tab wider
   const { recording = false, presses = 0, length = 0 } = recorder;
-  $("start").disabled = s.running || recording || (kind === "record" && !presses);
+  $("start").disabled = s.running || recording || (kind === "record" && !presses) || (kind === "task" && !canStartTask());
   $("stop").disabled = !s.running;
 
   const note = $("note"), tx = t();
@@ -122,21 +128,26 @@ function renderStatus() {
   const tenths = Math.floor(length / 100), minutes = Math.floor(tenths / 600);
   $("recTime").textContent = `${minutes}:${String(Math.floor(tenths / 10) % 60).padStart(2, "0")}.${tenths % 10}`;
   $("recInfo").textContent = presses || recording ? fill(tx.recCount, presses.toLocaleString(settings.lang)) : tx.recEmpty;
-  let text = "", warn = false;
+  let text = "", warn = false, button = null, action = null;
+  const own = kind === "task" && !s.running && taskNote();
+  if (kind === "task") renderRunningStep();
   if (picking) text = fill(tx.picking, picking);
   else if (!permitted) [text, warn] = [tx.permission, true];
   else if (notice) [text, warn] = [notice, true];
-  else if (kind !== "key" && cfg().fixedOn && !s.running && !s.count) text = tx.dragDot;
+  else if (own) [text, warn, button, action] = own;
+  else if (["left", "right"].includes(kind) && cfg().fixedOn && !s.running && !s.count) text = tx.dragDot;
   else if (s.count) text = fill(tx.done, s.count.toLocaleString(settings.lang));
-  if (note.dataset.text === text) return;
-  note.dataset.text = text;
+  if (!permitted && !picking) [button, action] = [tx.allow, () => invoke("has_permission", { ask: true })];
+  if (note.dataset.text === text + button) return;
+  note.dataset.text = text + button;
   note.textContent = text;
-  note.classList.toggle("warn", warn);
-  if (!permitted && !picking) {
+  note.classList.toggle("warn", !!warn);
+  if (button) {
     const b = document.createElement("button");
-    b.textContent = tx.allow;
-    b.onclick = () => invoke("has_permission", { ask: true });
-    note.append(b);
+    b.type = "button";
+    b.textContent = button;
+    b.addEventListener("click", action);
+    note.append(" ", b);
   }
 }
 
@@ -186,7 +197,7 @@ function pickKey(code, label, mods) {
   } else {
     const own = listening === "hotkey" ? kind : listening;
     const hotkey = [...mods, code].join("+");
-    if (shortcuts().some(([k, other]) => k !== own && other === hotkey) || hotkey === settings.key.keyCode) return clash(hotkey);
+    if (shortcuts().some(([k, other]) => k !== own && other === hotkey) || hotkey === settings.key.keyCode || taskPresses(hotkey)) return clash(hotkey);
     if (own === "recordHotkey") settings.recordHotkey = hotkey;
     else cfg().hotkey = hotkey;
     // A letter works as a shortcut, but cannot be typed meanwhile.
@@ -202,22 +213,41 @@ window.addEventListener("keydown", (e) => {
   }
   e.preventDefault();
   e.stopPropagation();
+  if (listening === "step") return captureStep(e);
   if (/^(Shift|Control|Alt|Meta|OS|Fn|CapsLock)/.test(e.code) || e.repeat) return;
   pickKey(e.code, keyLabel(e), [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean));
 }, true);
 
+window.addEventListener("keyup", (e) => {
+  if (listening !== "step") return;
+  e.preventDefault();
+  captureStep(e);
+}, true);
+
 // Mac top-row keys pressed without fn, such as play/pause for F8.
 tauriEvent.listen("top-row", ({ payload }) => {
-  if (listening && document.hasFocus()) pickKey(payload, payload, []);
+  if (!listening || !document.hasFocus()) return;
+  if (listening === "step") setStepKeys([...pressed, payload]);
+  else pickKey(payload, payload, []);
 });
 
 // ---- Target ----------------------------------------------------------------
 
 tauriEvent.listen("dot-moved", ({ payload: [which, x, y] }) => {
+  if (aimed(which, x, y)) return;
   Object.assign(settings[which], { x, y });
   if (which === kind) $("pick").textContent = `${x}, ${y}`;
   saveSoon();
 });
+
+/** Counts down while the user moves the mouse to the place. */
+async function pickPlace() {
+  for (picking = 3; picking > 0; picking--) {
+    render();
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  return invoke("cursor");
+}
 
 async function placeDot(which, at) {
   const [x, y] = await invoke("place_dot", { kind: which, at });
@@ -351,11 +381,15 @@ function bindLanguageMenu() {
   document.addEventListener("pointerdown", (e) => {
     if (!e.target.closest("#lang, #langMenu")) toggleMenu(false);
   });
-  $("langMenu").addEventListener("keydown", (e) => {
-    const items = [...$("langMenu").children], i = items.indexOf(document.activeElement);
+  menuKeys($("langMenu"), () => { toggleMenu(false); $("lang").focus(); });
+}
+
+function menuKeys(menu, close) {
+  menu.addEventListener("keydown", (e) => {
+    const items = [...menu.children], i = items.indexOf(document.activeElement);
     if (e.key === "ArrowDown") items[(i + 1) % items.length].focus();
     else if (e.key === "ArrowUp") items[(i + items.length - 1) % items.length].focus();
-    else if (e.key === "Escape") { toggleMenu(false); $("lang").focus(); }
+    else if (e.key === "Escape") close();
     else return;
     e.preventDefault();
   });
@@ -368,7 +402,8 @@ function bind() {
     document.activeElement?.blur();
     if (listening) await stopListening();
     kind = b.dataset.kind;
-    notice = null;
+    notice = undo = null;
+    closeStep();
     render();
   }));
 
@@ -425,6 +460,7 @@ function bind() {
   });
   $("onTop").addEventListener("change", (e) => { settings.onTop = e.target.checked; save(); });
   bindLanguageMenu();
+  bindTask();
   $("keyCap").addEventListener("click", () => listen("key"));
   $("hotkey").addEventListener("click", () => listen("hotkey"));
   $("recordHotkey").addEventListener("click", () => listen("recordHotkey"));
@@ -436,11 +472,7 @@ function bind() {
       await placeDot(which, null);
       return save().then(render);
     }
-    for (picking = 3; picking > 0; picking--) {
-      render();
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    await placeDot(which, await invoke("cursor"));
+    await placeDot(which, await pickPlace());
     save();
     render();
   });
@@ -448,7 +480,8 @@ function bind() {
   $("start").addEventListener("click", async () => {
     document.activeElement?.blur(); // keep the macro key out of text fields
     // There is no mouse pointer on Android, so taps always need a target.
-    if (isAndroid && kind !== "record" && !cfg().fixedOn) return $("fixedOn").click();
+    if (isAndroid && ["left", "right"].includes(kind) && !cfg().fixedOn) return $("fixedOn").click();
+    if (kind === "task" && !taskReady()) return;
     await save();
     invoke("start", { kind });
   });
@@ -472,6 +505,7 @@ async function refresh() {
   await refreshUpdate();
   render();
   bindUpdates();
+  document.fonts.ready.then(moveThumb);
   await enableHotkeys();
   permitted = await invoke("has_permission", { ask: !isAndroid });
   $("setupOpen").addEventListener("click", () => invoke("has_permission", { ask: true }));

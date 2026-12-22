@@ -12,7 +12,9 @@ if (window.AnyKeyNative) {
     get_settings: async () => {
       const saved = await call("get_settings");
       const settings = { lang: "", onTop: false, autoUpdate: true, recordHotkey: "", ...saved };
-      for (const kind of ["left", "right", "key", "record"]) settings[kind] = { ...macro, ...saved[kind] };
+      for (const kind of ["left", "right", "key", "record", "task"]) settings[kind] = { ...macro, ...saved[kind] };
+      // A task runs once unless the user wants more.
+      settings.task = { ...macro, limitOn: true, limit: 1, prompt: "", steps: [], ...saved.task };
       if (!saved.right) settings.right.seconds = 1;
       return settings;
     },

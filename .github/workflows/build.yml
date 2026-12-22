@@ -39,6 +39,7 @@ jobs:
         with:
           workspaces: src-tauri
       - run: npm ci
+      - run: npm test
       # One at a time: some tests measure timing.
       - name: Test
         working-directory: src-tauri

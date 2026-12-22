@@ -4,12 +4,15 @@ import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
 import android.accessibilityservice.GestureDescription.StrokeDescription;
 import android.graphics.Path;
+import android.graphics.Point;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.Log;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -24,20 +27,24 @@ final class Engine {
     private static final int GROUP = 100;
     private static final int CHUNK = 60;
 
-    private final AccessibilityService service;
+    private final MacroService service;
     private final Runnable changed;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Random random = new Random();
 
-    /** The running macro ("left", "right" or "record"), or null. */
+    /** The running macro ("left", "right", "record" or "task"), or null. */
     String kind;
     /** The macro that `count` belongs to. */
     String last;
     long count;
+    /** The running step of a task, or -1. */
+    int taskStep = -1;
+    /** What the last task could not open, or null. */
+    String taskError;
     /** Changes with every start and stop, so late callbacks of an old run do nothing. */
     private int run;
 
-    Engine(AccessibilityService service, Runnable changed) {
+    Engine(MacroService service, Runnable changed) {
         this.service = service;
         this.changed = changed;
     }
@@ -46,6 +53,7 @@ final class Engine {
         run++;
         handler.removeCallbacksAndMessages(null);
         kind = null;
+        taskStep = -1;
         changed.run();
     }
 
@@ -205,6 +213,137 @@ final class Engine {
             handler.postAtTime(() -> playChunk(id, gesture, speed, until, start, next, done),
                     Math.max(due, SystemClock.uptimeMillis()));
         }, done);
+    }
+
+    // ---- Tasks -------------------------------------------------------------------
+
+    /** Between two steps. */
+    private static final int STEP_GAP = 40;
+    /** How often and how long to look for a text field, which may still be opening. */
+    private static final int FIELD_GAP = 100, FIELD_TRIES = 30;
+
+    static boolean hasSteps(JSONObject config) {
+        JSONArray steps = config.optJSONArray("steps");
+        return steps != null && steps.length() > 0;
+    }
+
+    /** Runs steps such as "open", "click" and "wait"; src/smart.js describes them. */
+    void task(JSONObject config, int delay) {
+        if (!hasSteps(config)) return;
+        taskError = null;
+        int id = begin("task");
+        long limit = config.has("limitOn") ? limit(config) : 1;
+        handler.postDelayed(() -> step(id, config.optJSONArray("steps"), limit, 0), delay);
+    }
+
+    private void step(int id, JSONArray steps, long limit, int index) {
+        if (id != run) return;
+        if (index == steps.length()) {
+            if (++count >= limit) {
+                Log.i("AnyKey", "task: " + count + " rounds");
+                stop();
+            } else {
+                step(id, steps, limit, 0);
+            }
+            return;
+        }
+        taskStep = index;
+        JSONObject step = steps.optJSONObject(index);
+        if (step == null) step = new JSONObject();
+        Runnable next = () -> handler.postDelayed(() -> step(id, steps, limit, index + 1), STEP_GAP);
+        Point screen = service.screen();
+        switch (step.optString("do")) {
+            case "open": {
+                String target = step.optString("target").trim();
+                if (Device.open(service, target)) {
+                    next.run();
+                } else {
+                    taskError = target;
+                    stop();
+                }
+                return;
+            }
+            case "click": {
+                boolean at = step.optBoolean("at");
+                float x = at ? Math.max(0, step.optInt("x")) : screen.x / 2f;
+                float y = at ? Math.max(0, step.optInt("y")) : screen.y / 2f;
+                long hold = Math.max(0, step.optLong("hold"));
+                if (step.optString("button").equals("right")) hold = Math.max(600, hold);
+                clicks(id, x, y, Math.min(hold, GestureDescription.getMaxGestureDuration()),
+                        Math.max(MIN_INTERVAL, step.optLong("gap", 100)), Math.max(1, step.optLong("times", 1)),
+                        SystemClock.uptimeMillis(), next);
+                return;
+            }
+            case "swipe":
+                swipe(id, step.optString("dir"), screen, next);
+                return;
+            case "type": {
+                String text = step.optString("text");
+                field(id, () -> Device.type(service, text), FIELD_TRIES, next);
+                return;
+            }
+            case "key": {
+                // Android lets no app press keys, except Enter of the on-screen keyboard.
+                JSONArray keys = step.optJSONArray("keys");
+                if (keys != null && keys.length() == 1 && keys.optString(0).equals("Enter")) {
+                    field(id, () -> Device.enter(service), FIELD_TRIES, next);
+                } else {
+                    next.run();
+                }
+                return;
+            }
+            case "wait":
+                handler.postDelayed(next, Math.max(0, step.optLong("ms")));
+                return;
+            default:
+                next.run();
+        }
+    }
+
+    private void clicks(int id, float x, float y, long hold, long gap, long left, long due, Runnable done) {
+        if (id != run) return;
+        Path point = new Path();
+        point.moveTo(x, y);
+        long press = hold > 0 ? hold : Math.min(30, gap / 2), each = Math.max(gap, press + (hold > 0 ? 50 : 1));
+        long most = Math.min(left, GestureDescription.getMaxStrokeCount());
+        GestureDescription.Builder gesture = new GestureDescription.Builder();
+        long time = 0;
+        int count = 0;
+        do {
+            gesture.addStroke(new StrokeDescription(point, time, press));
+            time += each;
+            count++;
+        } while (count < most && time <= GROUP);
+
+        long rest = left - count, next = Math.max(due + time, SystemClock.uptimeMillis());
+        send(gesture.build(), id, () -> {
+            if (rest <= 0) done.run();
+            else handler.postAtTime(() -> clicks(id, x, y, hold, gap, rest, next, done), next);
+        }, () -> handler.postDelayed(() -> clicks(id, x, y, hold, gap, left, SystemClock.uptimeMillis(), done), 80));
+    }
+
+    /** The finger moves across the middle of the screen, away from the edges that Android uses itself. */
+    private void swipe(int id, String dir, Point screen, Runnable done) {
+        if (id != run) return;
+        float x = screen.x / 2f, y = screen.y / 2f, dx = 0, dy = 0;
+        switch (dir) {
+            case "down": dy = screen.y * .2f; break;
+            case "left": dx = -screen.x * .3f; break;
+            case "right": dx = screen.x * .3f; break;
+            default: dy = -screen.y * .2f;
+        }
+        Path path = new Path();
+        path.moveTo(x - dx, y - dy);
+        path.lineTo(x + dx, y + dy);
+        GestureDescription gesture = new GestureDescription.Builder().addStroke(new StrokeDescription(path, 0, 300)).build();
+        send(gesture, id, done, () -> handler.postDelayed(() -> swipe(id, dir, screen, done), 80));
+    }
+
+    /** Tries again until a text field has the cursor; without one the step is left out. */
+    private void field(int id, java.util.function.BooleanSupplier action, int tries, Runnable done) {
+        if (id != run) return;
+        if (action.getAsBoolean() || tries <= 1) done.run();
+        else handler.postDelayed(() -> field(id, action, tries - 1, done), FIELD_GAP);
     }
 
     private void send(GestureDescription gesture, int id, Runnable done, Runnable cancelled) {

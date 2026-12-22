@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Asks for touches only: it does not read the screen or listen to typing. -->
+<!-- Window content is only used to type into the field with the cursor. No events: it does not follow the screen or typing. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes=""
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canPerformGestures="true"
-    android:canRetrieveWindowContent="false"
+    android:canRetrieveWindowContent="true"
     android:description="@string/service_description"
     android:summary="@string/service_summary" />

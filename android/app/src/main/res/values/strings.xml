@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="service_summary">Taps the screen for you</string>
-    <string name="service_description">AnyKey uses this permission to tap the screen where you place the target, to play back your recordings and to show its round button over other apps. It cannot read what is on your screen or what you type.</string>
+    <string name="service_description">AnyKey uses this permission to tap the screen where you place the target, to play back your recordings, to run your tasks and to show its round button over other apps. When a task types text, it also reads the text field that has the cursor, to add to it. What it reads is not stored or sent.</string>
 </resources>
