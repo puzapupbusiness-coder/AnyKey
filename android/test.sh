@@ -3,6 +3,15 @@
 set -eu
 ID=io.github.puzapupbusiness_coder.anykey
 mkdir -p shots
+# Small copies in the log, readable without downloading anything.
+images() {
+  convert -version > /dev/null || return 0
+  for f in shots/*.png; do echo "IMG $f $(convert "$f" -resize x640 -quality 55 jpg:- | base64 -w0)"; done
+}
+trap images EXIT
+adb root > /dev/null # to put a task in place later
+sleep 3
+adb wait-for-device
 adb install -r "$1"
 adb logcat -c
 read -r W H < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
@@ -14,6 +23,17 @@ shot() { sleep "${2:-1.5}"; adb exec-out screencap -p > "shots/$1.png"; }
 # A place in the panel, in the page's own units; negative y counts from the bottom.
 tap() { local y=$(dp "$2"); [ "$2" -lt 0 ] && y=$((PH + y)); adb shell input tap $((PX + $(dp "$1"))) $((PY + y)); sleep 1; }
 bubble() { adb shell input tap $((W - $(dp 32))) $((($(dp 52) / 2) + (H - $(dp 52)) * 4 / 10)); sleep 1.5; }
+# The system may restart the app together with Google services; waits until it stays up.
+settled() {
+  local before="" now="" same=0
+  for _ in $(seq 30); do
+    now=$(adb shell pidof "$ID" || true)
+    [ -n "$now" ] && [ "$now" = "$before" ] && same=$((same + 1)) || same=0
+    [ $same -ge 6 ] && return
+    before=$now
+    sleep 1
+  done
+}
 fail() { echo "FAILED: $1"; adb logcat -d | grep -iE "anykey|AndroidRuntime" | tail -60; exit 1; }
 
 adb shell am start -n "$ID/.MainActivity"
@@ -44,9 +64,6 @@ bubble
 shot 9-played
 
 # A task, saved before the start so that the panel shows it.
-adb root > /dev/null
-sleep 3
-adb wait-for-device
 F=/data/data/$ID/files/settings.json
 adb shell am force-stop "$ID"
 cat > task.json <<'J'
@@ -59,7 +76,7 @@ adb shell "chown \$(stat -c %u:%g /data/data/$ID) $F; restorecon $F"
 adb shell settings put secure enabled_accessibility_services '""'
 adb shell settings put secure enabled_accessibility_services "$ID/$ID.MacroService"
 adb shell settings put secure accessibility_enabled 1
-sleep 5
+settled
 tap 264 58       # Task, the last tab
 shot 10-task
 adb logcat -c
@@ -76,6 +93,3 @@ shot 13-landscape 3
 adb logcat -d -b crash | grep -q "$ID" && fail "the app crashed"
 
 echo "AnyKey log:"; adb logcat -d | grep -iE "anykey" | tail -30
-# Small copies in the log, readable without downloading anything.
-convert -version > /dev/null || exit 0
-for f in shots/*.png; do echo "IMG $f $(convert "$f" -resize x640 -quality 55 jpg:- | base64 -w0)"; done
