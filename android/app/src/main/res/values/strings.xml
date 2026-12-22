@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_summary">Taps the screen for you</string>
+    <string name="service_description">AnyKey uses this permission to tap the screen where you place the target, to play back your recordings and to show its round button over other apps. It cannot read what is on your screen or what you type.</string>
+</resources>

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width">
   <title>AnyKey</title>
   <link rel="stylesheet" href="style.css">
+  <script src="android.js"></script>
 </head>
 <body>
   <header data-tauri-drag-region>
@@ -24,7 +25,7 @@
       <i class="thumb"></i>
       <button role="tab" data-kind="left"><span data-t="left"></span></button>
       <button role="tab" data-kind="right"><span data-t="right"></span></button>
-      <button role="tab" data-kind="key"><span data-t="key"></span></button>
+      <button role="tab" data-kind="key" class="not-android"><span data-t="key"></span></button>
       <button role="tab" data-kind="record"><span data-t="record"></span></button>
     </div>
 
@@ -50,7 +51,7 @@
         <span data-t="pressKey"></span>
         <button id="keyCap" class="cap" type="button"></button>
       </div>
-      <label class="row only-mouse">
+      <label class="row only-mouse not-hold">
         <span data-t="double"></span>
         <input id="double" type="checkbox" role="switch">
       </label>
@@ -58,7 +59,7 @@
         <span data-t="playSpeed"></span>
         <div id="speeds" class="choices" role="radiogroup"></div>
       </div>
-      <label class="row only-record">
+      <label class="row only-record not-android">
         <span data-t="moves"></span>
         <input id="moves" type="checkbox" role="switch">
       </label>
@@ -77,18 +78,18 @@
         <span class="extra"><button id="pick" class="link" type="button"></button></span>
         <input id="fixedOn" type="checkbox" role="switch">
       </div>
-      <div class="row">
+      <div class="row not-android">
         <span id="hotkeyLabel"></span>
         <button id="hotkey" class="cap" type="button"></button>
       </div>
-      <div class="row only-record">
+      <div class="row only-record not-android">
         <span data-t="recHotkey"></span>
         <button id="recordHotkey" class="cap" type="button"></button>
       </div>
     </section>
 
     <section class="list">
-      <label class="row">
+      <label class="row not-android">
         <span data-t="onTop"></span>
         <input id="onTop" type="checkbox" role="switch">
       </label>
@@ -110,13 +111,23 @@
         <span data-t="autoUpdate"></span>
         <input id="autoUpdate" type="checkbox" role="switch">
       </label>
-      <div class="row">
+      <div class="row not-android">
         <span data-t="oldCopies"></span>
         <button id="findOld" class="cap" type="button" data-t="find"></button>
       </div>
       <div id="oldList"></div>
     </div>
     <button id="sheetClose" class="big" type="button" data-t="close"></button>
+  </dialog>
+
+  <dialog id="setup" aria-labelledby="setupTitle">
+    <h2 id="setupTitle" data-t="setupTitle"></h2>
+    <ol>
+      <li data-t="setup1"></li>
+      <li data-t="setup2"></li>
+    </ol>
+    <button id="setupOpen" class="big primary" type="button" data-t="setupOpen"></button>
+    <p data-t="setupBlocked"></p>
   </dialog>
 
   <footer>

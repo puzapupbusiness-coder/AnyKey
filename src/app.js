@@ -4,16 +4,19 @@ const tauriEvent = window.__TAURI__.event;
 const appWindow = window.__TAURI__.window.getCurrentWindow();
 const $ = (id) => document.getElementById(id);
 
-const isMac = navigator.userAgent.includes("Mac");
-document.documentElement.dataset.os = isMac ? "mac" : "other";
+const isAndroid = document.documentElement.dataset.os === "android";
+const isMac = !isAndroid && navigator.userAgent.includes("Mac");
+if (!isAndroid) document.documentElement.dataset.os = isMac ? "mac" : "other";
 
 const KINDS = ["left", "right", "key", "record"];
+// The order of the tabs that are visible.
+const TABS = isAndroid ? ["left", "right", "record"] : KINDS;
 const SPEEDS = [0.5, 1, 2, 5];
 const KEYS_OK = /^(Key[A-Z]|Digit\d|F([1-9]|1[0-2])|Numpad(\d|Add|Subtract|Multiply|Divide|Decimal|Enter)|Arrow(Up|Down|Left|Right)|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Backquote|Backslash|IntlBackslash|Comma|Period|Slash|Escape|Backspace|Tab|Enter|Space|Home|End|PageUp|PageDown|Delete)$/;
 const NAMES = { Space: "Space", Escape: "Esc", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Backspace: "⌫" };
 
 let settings, kind = "left", statuses = [], recorder = {}, permitted = true, notice = null, listening = null, picking = 0;
-const t = () => LANGUAGES[settings.lang];
+const t = () => (isAndroid ? { ...LANGUAGES[settings.lang], ...LANGUAGES[settings.lang].android } : LANGUAGES[settings.lang]);
 const fill = (text, value) => text.replace("{0}", value);
 const cfg = () => settings[kind];
 // All shortcuts; the recording has one to record and one to play.
@@ -31,7 +34,9 @@ function saveSoon() {
 
 // ---- Speed -----------------------------------------------------------
 
-const totalMs = (c) => Math.max(1, ((c.hours * 60 + c.minutes) * 60 + c.seconds) * 1000 + c.millis);
+// Android drops faster taps.
+const MIN_MS = isAndroid ? 5 : 1;
+const totalMs = (c) => Math.max(MIN_MS, ((c.hours * 60 + c.minutes) * 60 + c.seconds) * 1000 + c.millis);
 // Logarithmic slider: every 10 s on the left, every 1 ms on the right.
 const MAX_MS = 10000;
 const toSlider = (ms) => 1000 * (1 - Math.log(Math.min(ms, MAX_MS)) / Math.log(MAX_MS));
@@ -75,7 +80,7 @@ function render() {
   $("lang").setAttribute("aria-label", tx.language);
   $("lang").title = tx.language;
   document.querySelectorAll("#langMenu button").forEach((b) => b.setAttribute("aria-checked", b.lang === settings.lang));
-  document.querySelector(".thumb").style.transform = `translateX(${KINDS.indexOf(kind) * 100}%)`;
+  document.querySelector(".thumb").style.transform = `translateX(${TABS.indexOf(kind) * 100}%)`;
   for (const f of ["hours", "minutes", "seconds", "millis", "jitter", "limit"]) if (document.activeElement !== $(f)) $(f).value = c[f];
   for (const f of ["double", "jitterOn", "limitOn", "fixedOn", "moves"]) $(f).checked = c[f];
   for (const f of ["jitter", "limit", "fixed"]) $(f + "On").parentElement.querySelector(".extra").classList.toggle("off", !c[f + "On"]);
@@ -374,13 +379,13 @@ function bind() {
     });
     el.addEventListener("blur", () => {
       if (f === "limit") cfg().limit = Math.max(1, cfg().limit);
-      if (totalMs(cfg()) === 1) cfg().millis = 1; // the shortest interval is 1 ms
+      if (totalMs(cfg()) === MIN_MS) cfg().millis = MIN_MS;
       saveSoon();
       setTimeout(render);
     });
   }
   $("slider").addEventListener("input", (e) => {
-    setTotal(Math.max(1, tidy(fromSlider(Number(e.target.value)))));
+    setTotal(Math.max(MIN_MS, tidy(fromSlider(Number(e.target.value)))));
     render();
     saveSoon();
   });
@@ -422,6 +427,10 @@ function bind() {
   $("pick").addEventListener("click", async () => {
     if (picking) return;
     const which = kind;
+    if (isAndroid) { // brings the target back into view
+      await placeDot(which, null);
+      return save().then(render);
+    }
     for (picking = 3; picking > 0; picking--) {
       render();
       await new Promise((r) => setTimeout(r, 1000));
@@ -433,6 +442,8 @@ function bind() {
 
   $("start").addEventListener("click", async () => {
     document.activeElement?.blur(); // keep the macro key out of text fields
+    // There is no mouse pointer on Android, so taps always need a target.
+    if (isAndroid && kind !== "record" && !cfg().fixedOn) return $("fixedOn").click();
     await save();
     invoke("start", { kind });
   });
@@ -457,7 +468,9 @@ async function refresh() {
   render();
   bindUpdates();
   await enableHotkeys();
-  permitted = await invoke("has_permission", { ask: true });
+  permitted = await invoke("has_permission", { ask: !isAndroid });
+  $("setupOpen").addEventListener("click", () => invoke("has_permission", { ask: true }));
+  if (isAndroid && !permitted) $("setup").showModal();
   setInterval(refresh, 120);
   setInterval(async () => { permitted = await invoke("has_permission", { ask: false }); }, 1500);
 })();

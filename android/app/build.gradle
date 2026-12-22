@@ -1,0 +1,36 @@
+plugins { id "com.android.application" }
+
+// One version for all systems.
+def appVersion = new groovy.json.JsonSlurper().parse(file("../../package.json")).version
+def parts = appVersion.tokenize(".")*.toInteger()
+
+android {
+    namespace "io.github.puzapupbusiness_coder.anykey"
+    compileSdk 36
+    defaultConfig {
+        minSdk 26
+        targetSdk 36
+        versionName appVersion
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+    }
+    buildFeatures { buildConfig true }
+    // The interface is the same as on Mac and Windows.
+    sourceSets { main { assets.srcDirs = ["../../src"] } }
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("ANDROID_KEYSTORE") ?: "missing.p12")
+            storeType "PKCS12"
+            storePassword "anykey"
+            keyAlias "anykey"
+            keyPassword "anykey"
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("ANDROID_KEYSTORE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+    lint { abortOnError true; disable "SetJavaScriptEnabled" }
+}

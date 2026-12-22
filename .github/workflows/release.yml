@@ -29,7 +29,7 @@ jobs:
           tag="${EVENT_TAG:-$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name 2>/dev/null || true)}"
           case "$tag" in v*) ;; *) echo "No published release yet."; exit 0 ;; esac
           have=$(gh release view "$tag" --json assets --jq '.assets[].name')
-          for name in AnyKey-macOS AnyKey-Windows; do
+          for name in AnyKey-macOS AnyKey-Windows AnyKey-Android; do
             if grep -q "^$name" <<< "$have"; then echo "$name is already attached."; continue; fi
             id=$(gh api "repos/$GH_REPO/actions/artifacts?name=$name&per_page=20" \
               --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].id // empty')
