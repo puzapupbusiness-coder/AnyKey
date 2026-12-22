@@ -1,0 +1,29 @@
+name: Bug report
+description: Report something that doesn't work
+labels: [bug]
+body:
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Windows]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: System and AnyKey version
+      placeholder: macOS 26.1, AnyKey 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Macro settings
+      placeholder: Left click, 50 ms, F6

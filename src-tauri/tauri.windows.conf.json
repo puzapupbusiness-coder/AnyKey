@@ -1,0 +1,19 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AnyKey",
+        "width": 400,
+        "height": 640,
+        "resizable": false,
+        "maximizable": false,
+        "center": true,
+        "transparent": true,
+        "decorations": false,
+        "shadow": true,
+        "windowEffects": { "effects": ["acrylic"] }
+      }
+    ]
+  }
+}

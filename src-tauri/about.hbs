@@ -1,0 +1,18 @@
+# Third-party licenses
+
+AnyKey includes the following open source libraries.
+
+Inter font: SIL Open Font License 1.1, [src/fonts/OFL.txt](src/fonts/OFL.txt)
+
+{{#each licenses}}
+## {{{name}}}
+
+{{#each used_by}}
+- {{{crate.name}}} {{{crate.version}}}
+{{/each}}
+
+```
+{{{text}}}
+```
+
+{{/each}}

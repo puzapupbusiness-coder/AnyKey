@@ -1,0 +1,95 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-26-intel
+            name: macOS
+            args: --target universal-apple-darwin
+          - os: windows-latest
+            name: Windows
+            args: ""
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.name == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm ci
+      - name: Test
+        working-directory: src-tauri
+        run: cargo test
+      - name: Test real input events
+        working-directory: src-tauri
+        run: cargo test -- --ignored
+      - run: npx tauri build ${{ matrix.args }}
+
+      - name: Collect files (macOS)
+        if: matrix.name == 'macOS'
+        run: |
+          mkdir out
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg out/AnyKey-macOS.dmg
+          lipo -info src-tauri/target/universal-apple-darwin/release/bundle/macos/AnyKey.app/Contents/MacOS/anykey
+          codesign --verify --deep --strict src-tauri/target/universal-apple-darwin/release/bundle/macos/AnyKey.app
+      - name: Collect files (Windows)
+        if: matrix.name == 'Windows'
+        shell: bash
+        run: |
+          mkdir out
+          cp src-tauri/target/release/bundle/nsis/*-setup.exe out/AnyKey-Windows-Setup.exe
+          cp src-tauri/target/release/anykey.exe out/AnyKey-Windows-Portable.exe
+
+      - name: Smoke test (macOS)
+        if: matrix.name == 'macOS'
+        run: |
+          mkdir shots
+          open src-tauri/target/universal-apple-darwin/release/bundle/macos/AnyKey.app
+          sleep 8
+          pgrep -x anykey
+          screencapture -x shots/macos.png
+      - name: Smoke test (Windows)
+        if: matrix.name == 'Windows'
+        shell: pwsh
+        run: |
+          mkdir shots | Out-Null
+          $p = Start-Process out/AnyKey-Windows-Portable.exe -PassThru
+          Start-Sleep 10
+          if ($p.HasExited) { throw "app exited: $($p.ExitCode)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          $bmp.Save("$pwd/shots/windows.png")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnyKey-${{ matrix.name }}
+          path: out/*
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshot-${{ matrix.name }}
+          path: shots/*
